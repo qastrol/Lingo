@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="nl">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Lingo — Display</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="./public/styles.css" />
+  </head>
+  <body class="display-body">
+    <div class="display-stage slides-mode" data-w="1920" data-h="1080">
+      <div id="slide-no-connection" class="slide is-active">
+        <h1 class="slide-title"><img src="./assets/LingoLogo.png" alt="Lingo" class="app-logo app-logo-display" /></h1>
+        <p class="slide-subtitle">Geen verbinding met lokale server</p>
+      </div>
+
+      <div id="slide-waiting" class="slide">
+        <h1 class="slide-title"><img src="./assets/LingoLogo.png" alt="Lingo" class="app-logo app-logo-display" /></h1>
+        <p class="slide-subtitle">Wachten op host...</p>
+      </div>
+
+      <div id="slide-lobby" class="slide">
+        <h1 class="slide-title"><img src="./assets/LingoLogo.png" alt="Lingo" class="app-logo app-logo-display" /></h1>
+        <p class="slide-subtitle">Klaar voor het eerste woord</p>
+        <div class="lobby-teams">
+          <div class="lobby-team-card">
+            <img id="teamAPhotoLobby" class="lobby-team-photo" alt="Team 1" />
+            <div id="teamANameLobby" class="lobby-team-name">TEAM 1</div>
+          </div>
+          <div class="lobby-team-card">
+            <img id="teamBPhotoLobby" class="lobby-team-photo" alt="Team 2" />
+            <div id="teamBNameLobby" class="lobby-team-name">TEAM 2</div>
+          </div>
+        </div>
+      </div>
+
+      <div id="slide-word" class="slide">
+        <div class="slide-topbar">
+          <div>&nbsp;</div>
+          <div>&nbsp;</div>
+        </div>
+        <p id="wordSolvedIndicator" class="slide-focus is-hidden">WOORD GERADEN</p>
+        <div class="word-focus-layout">
+          <div id="scoreTeamA" class="side-score left">
+            <div class="side-score-value"><span id="teamAScore">0</span></div>
+            <div class="side-score-label"><span id="teamANameWord">TEAM 1</span></div>
+          </div>
+
+          <div class="word-main-column">
+            <div class="current-team-photo-wrap">
+              <img id="currentTeamPhotoWord" class="current-team-photo" alt="Huidig team" />
+            </div>
+            <div id="currentTeamBanner" class="current-team-banner"></div>
+            <div id="guessGrid" class="guess-grid"></div>
+          </div>
+
+          <div id="scoreTeamB" class="side-score right">
+            <div class="side-score-value"><span id="teamBScore">0</span></div>
+            <div class="side-score-label"><span id="teamBNameWord">TEAM 2</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="slide-ten" class="slide">
+        <div class="slide-topbar">
+          <div>&nbsp;</div>
+          <div>&nbsp;</div>
+        </div>
+        <div class="score-strip">
+          <div id="scoreTeamATen" class="score-team"><img id="teamAPhotoTen" class="team-photo-inline is-hidden" alt="Team A" /><strong id="teamANameTen">Team A</strong> <span id="teamAScoreTen">0</span></div>
+          <div id="scoreTeamBTen" class="score-team"><img id="teamBPhotoTen" class="team-photo-inline is-hidden" alt="Team B" /><strong id="teamBNameTen">Team B</strong> <span id="teamBScoreTen">0</span></div>
+        </div>
+        <p class="slide-focus" id="turnTextTen">Beurt: -</p>
+        <p class="slide-message" id="messageTextTen">Wachten op host...</p>
+        <div id="tenShuffleTrack" class="ten-shuffle-track"></div>
+      </div>
+
+      <div id="slide-tussenstand" class="slide">
+        <div class="slide-topbar">
+          <div>&nbsp;</div>
+          <div>&nbsp;</div>
+        </div>
+        <h1 class="slide-title"><img src="./assets/LingoLogo.png" alt="Lingo" class="app-logo app-logo-display" /></h1>
+        <p class="slide-subtitle">Tussenstand</p>
+        <div class="standings-layout">
+          <div class="standings-team">
+            <img id="teamAPhotoStandings" class="standings-team-photo" alt="Team 1" />
+            <div id="teamANameStandings" class="standings-team-name">TEAM 1</div>
+            <div id="teamAScoreStandings" class="standings-team-score">0</div>
+          </div>
+          <div class="standings-team">
+            <img id="teamBPhotoStandings" class="standings-team-photo" alt="Team 2" />
+            <div id="teamBNameStandings" class="standings-team-name">TEAM 2</div>
+            <div id="teamBScoreStandings" class="standings-team-score">0</div>
+          </div>
+        </div>
+      </div>
+
+      <div id="slide-grab" class="slide">
+        <div class="slide-topbar">
+          <div>&nbsp;</div>
+          <div>&nbsp;</div>
+        </div>
+        <p class="slide-message" id="grabMessageText">Wachten op host...</p>
+        <div class="word-focus-layout">
+          <div id="scoreTeamAGrab" class="side-score left">
+            <div class="side-score-value"><span id="teamAScoreGrab">0</span></div>
+            <div class="side-score-label"><img id="teamAPhotoGrab" class="team-photo-inline is-hidden" alt="Team 1" /><span id="teamANameGrab">TEAM 1</span></div>
+          </div>
+
+          <div class="word-main-column">
+            <div id="grabTeamText" class="current-team-banner">TEAM -</div>
+            <div class="grab-info-row">
+              <div class="grab-counter">Nog <strong id="grabRemaining">2</strong> ballen</div>
+              <div class="grab-counter">Groene ballen: <strong id="grabGreens">0</strong>/3</div>
+              <div class="grab-last">
+                <span>Laatste bal:</span>
+                <div id="grabLastBall" class="ball blue">?</div>
+              </div>
+            </div>
+            <div id="grabCardGrid" class="grab-card-grid"></div>
+          </div>
+
+          <div id="scoreTeamBGrab" class="side-score right">
+            <div class="side-score-value"><span id="teamBScoreGrab">0</span></div>
+            <div class="side-score-label"><img id="teamBPhotoGrab" class="team-photo-inline is-hidden" alt="Team 2" /><span id="teamBNameGrab">TEAM 2</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="slide-finale-word" class="slide">
+        <div class="slide-topbar">
+          <div>&nbsp;</div>
+          <div>&nbsp;</div>
+        </div>
+        <div class="word-meta-line">
+          <span>Tijd: <strong id="finaleSeconds">2:30</strong></span>
+          <span>Opgelost: <strong id="finaleSolved">0</strong></span>
+          <span>Ballen: <strong id="finaleDraws">0</strong></span>
+        </div>
+        <p id="finaleMessageText" class="slide-message">Wachten op finale...</p>
+        <div class="word-focus-layout">
+          <div id="scoreTeamAFinaleWord" class="side-score left">
+            <div class="side-score-value"><span id="teamAScoreFinaleWord">0</span></div>
+            <div class="side-score-label"><span id="teamANameFinaleWord">TEAM 1</span></div>
+          </div>
+
+          <div class="word-main-column">
+            <div class="current-team-photo-wrap">
+              <img id="currentTeamPhotoFinaleWord" class="current-team-photo" alt="Finalist" />
+            </div>
+            <div id="finaleTeamText" class="current-team-banner">FINALIST</div>
+            <div id="finaleGuessGrid" class="guess-grid"></div>
+          </div>
+
+          <div id="scoreTeamBFinaleWord" class="side-score right">
+            <div class="side-score-value"><span id="teamBScoreFinaleWord">0</span></div>
+            <div class="side-score-label"><span id="teamBNameFinaleWord">TEAM 2</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="slide-finale-grab" class="slide">
+        <div class="slide-topbar">
+          <div>&nbsp;</div>
+          <div>&nbsp;</div>
+        </div>
+        <p id="finaleCardMessageText" class="slide-message">Wachten...</p>
+        <div class="word-focus-layout">
+          <div id="scoreTeamAFinaleGrab" class="side-score left">
+            <div class="side-score-value"><span id="teamAScoreFinaleGrab">0</span></div>
+            <div class="side-score-label"><span id="teamANameFinaleGrab">TEAM 1</span></div>
+          </div>
+
+          <div class="word-main-column">
+            <div class="current-team-photo-wrap">
+              <img id="currentTeamPhotoFinaleGrab" class="current-team-photo" alt="Finalist" />
+            </div>
+            <div id="finaleGrabTeamText" class="current-team-banner">FINALIST</div>
+            <div class="grab-info-row">
+              <div class="grab-counter">Ballen over: <strong id="finaleDrawsCard">0</strong></div>
+              <div class="grab-counter">Opgeloste woorden: <strong id="finaleSolvedCard">0</strong></div>
+              <div class="grab-last">
+                <span>Laatste bal:</span>
+                <div id="finaleLastBall" class="ball blue">?</div>
+              </div>
+            </div>
+            <div id="finaleCardGrid" class="grab-card-grid"></div>
+          </div>
+
+          <div id="scoreTeamBFinaleGrab" class="side-score right">
+            <div class="side-score-value"><span id="teamBScoreFinaleGrab">0</span></div>
+            <div class="side-score-label"><span id="teamBNameFinaleGrab">TEAM 2</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script src="./public/audio-manager.js"></script>
+    <script>
+      window.configureLingoAudio?.({
+        wordCorrect: ['./sounds/gewonnen.mp3'],
+        wordMissed: ['./sounds/verloren.mp3'],
+        tenLetterReveal: ['./sounds/goed.mp3']
+      });
+    </script>
+    <script src="./public/display.js"></script>
+  </body>
+</html>

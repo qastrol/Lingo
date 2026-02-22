@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="nl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Lingo — Host Dashboard</title>
+    <link rel="stylesheet" href="./public/styles.css" />
+  </head>
+  <body>
+    <div class="container">
+      <h1 class="host-title"><img src="./assets/LingoLogo.png" alt="Lingo" class="app-logo" /></h1>
+      <div class="grid host-grid">
+        <div class="panel">
+          <h2>Instellingen</h2>
+          <label>TEAM 1</label>
+          <div class="row">
+            <input id="teamAName" type="text" value="TEAM 1" placeholder="Teamnaam" />
+          </div>
+          <div class="row">
+            <input id="teamAPhoto" type="file" accept="image/*" />
+          </div>
+
+          <label>TEAM 2</label>
+          <div class="row">
+            <input id="teamBName" type="text" value="TEAM 2" placeholder="Teamnaam" />
+          </div>
+          <div class="row">
+            <input id="teamBPhoto" type="file" accept="image/*" />
+          </div>
+
+          <div class="controls">
+            <button id="startGameBtn">Start spel</button>
+            <button id="nextRoundBtn" class="secondary">Volgende ronde</button>
+            <button id="resetBtn" class="danger">Reset</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="small">Verbinding</div>
+          <div id="statusText" class="big">Niet verbonden</div>
+          <div class="small">Huidige status komt live binnen.</div>
+          <div class="small" id="phaseInfo">Fase: wachtkamer</div>
+          <div class="small" id="turnInfo">Beurt: -</div>
+          <div class="small" id="hostWordInfo">Woord (host): -</div>
+
+          <hr class="divider" />
+          <div id="wordControls">
+            <h2>Ronde bediening</h2>
+            <div class="button-row">
+              <button id="startFirstWordBtn" class="secondary is-hidden">Start eerste woord</button>
+            </div>
+            <div id="wordGuessPhaseControls">
+              <div class="row">
+                <input id="guessInput" type="text" placeholder="Voer gok in" />
+                <button id="submitGuessBtn">Verstuur gok</button>
+              </div>
+
+              <div class="button-row">
+                <button id="invalidSwitchBtn" class="secondary">Ongeldig / te laat</button>
+                <button id="revealBtn" class="secondary">Toon oplossing</button>
+              </div>
+            </div>
+
+            <div id="wordGrabPhaseControls" class="is-hidden">
+              <div class="button-row">
+                <button id="startGrabPhaseBtn" class="secondary">Start grabbelfase</button>
+                <button id="drawBallsBtn" class="secondary">Graai bal</button>
+                <button id="dealGrabCardBtn" class="secondary is-hidden">Deel nieuwe Lingokaart</button>
+                <button id="nextWordAfterGrabBtn" class="secondary is-hidden">Volgend woord</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="tenControls" class="is-hidden">
+            <hr class="divider" />
+            <h2>Tienletterwoord bediening</h2>
+            <div class="button-row">
+              <button id="startTenRoundBtn" class="secondary">Start tienletterwoord</button>
+            </div>
+            <div class="button-row">
+              <button id="tenTeamABtn" class="secondary">Team 1 aan beurt</button>
+              <button id="tenTeamBBtn" class="secondary">Team 2 aan beurt</button>
+            </div>
+            <div class="button-row">
+              <button id="tenCorrectBtn" class="secondary">Goed</button>
+              <button id="tenWrongBtn" class="danger">Fout</button>
+            </div>
+            <div class="button-row">
+              <button id="nextWordAfterTenBtn" class="secondary is-hidden">Volgend woord</button>
+            </div>
+          </div>
+
+          <div id="tussenstandControls" class="is-hidden">
+            <hr class="divider" />
+            <h2>Tussenstand</h2>
+            <div class="button-row">
+              <button id="proceedToFinaleBtn" class="secondary">Ga verder naar Finale</button>
+            </div>
+          </div>
+
+          <div id="finaleControls" class="is-hidden">
+            <hr class="divider" />
+            <h2>Finale bediening</h2>
+
+            <div id="finaleWordControls" class="scene-strip">
+              <div class="small">Finale woordfase</div>
+              <div class="row" style="margin-top: 8px;">
+                <button id="startFinaleBtn" class="secondary">Start finale timer</button>
+                <button id="startFinaleCardPhaseBtn" class="secondary">Start kaartfase</button>
+              </div>
+              <div class="row" style="margin-top: 8px;">
+                <input id="finaleGuessInput" type="text" placeholder="Voer 6-letterwoord in" />
+                <button id="finaleSubmitGuessBtn" class="secondary">Woord goedkeuren</button>
+              </div>
+            </div>
+
+            <div id="finaleCardControls" class="scene-strip" style="margin-top: 10px;">
+              <div class="small">Finale kaartfase</div>
+              <div class="row" style="margin-top: 8px;">
+                <button id="drawFinaleBallsBtn" class="secondary">Trek finale bal</button>
+              </div>
+            </div>
+
+            <div class="button-row" style="margin-top: 10px;">
+              <div class="small">Woord opgelost = 1 bal. Trek tot lingo.</div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+    <script src="./public/host.js"></script>
+  </body>
+</html>

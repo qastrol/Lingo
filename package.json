@@ -1,0 +1,13 @@
+{
+  "name": "lingo-standalone",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Zelfstandige Lingo (regels t/m 2014) met host-dashboard en display",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
