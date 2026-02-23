@@ -2,6 +2,7 @@ const statusText = document.getElementById('statusText');
 const phaseInfo = document.getElementById('phaseInfo');
 const turnInfo = document.getElementById('turnInfo');
 const hostWordInfo = document.getElementById('hostWordInfo');
+const parityInfo = document.getElementById('parityInfo');
 const wordControls = document.getElementById('wordControls');
 const wordGuessPhaseControls = document.getElementById('wordGuessPhaseControls');
 const wordGrabPhaseControls = document.getElementById('wordGrabPhaseControls');
@@ -122,6 +123,11 @@ function renderHostState(state) {
   turnInfo.textContent = `Beurt: ${state.teams?.[state.activeTeam]?.name || '-'}`;
   const teamANameCurrent = state.teams?.[0]?.name || 'TEAM 1';
   const teamBNameCurrent = state.teams?.[1]?.name || 'TEAM 2';
+  const teamAParity = state.teams?.[0]?.parity === 'even' ? 'even' : 'oneven';
+  const teamBParity = state.teams?.[1]?.parity === 'odd' ? 'oneven' : 'even';
+  if (parityInfo) {
+    parityInfo.textContent = `Ballenverdeling: ${teamANameCurrent} = ${teamAParity} · ${teamBNameCurrent} = ${teamBParity}`;
+  }
   if (tenTeamABtn) tenTeamABtn.textContent = `${teamANameCurrent} aan beurt`;
   if (tenTeamBBtn) tenTeamBBtn.textContent = `${teamBNameCurrent} aan beurt`;
 
@@ -144,11 +150,12 @@ function renderHostState(state) {
   const inGrabPhase = !!state.grabPhase?.active;
   const waitingGrabCard = inGrabPhase && !!state.grabPhase?.waitingForNewCard;
   const postGrabWaiting = state.phase === 'hoofdspel' && state.scene === 'grab' && !!state.rounds?.completed;
+  const postWordWaiting = state.phase === 'hoofdspel' && state.scene === 'woord' && !!state.rounds?.completed;
   const canStartGrabPhase = inWordRound && solvedWord && !inGrabPhase && Number(state.grabPhase?.remaining || 0) > 0;
   const waitingForNextRound = !!state.rounds?.completed;
 
   wordControls.classList.toggle('is-hidden', inFinale || inTenRound || postTenWaiting || inTussenstand);
-  const showWordGuessPhaseControls = inWordRound && !solvedWord && !inGrabPhase;
+  const showWordGuessPhaseControls = (inWordRound && !solvedWord && !inGrabPhase) || postWordWaiting;
   const showWordGrabPhaseControls = inGrabPhase || (inWordRound && solvedWord) || postGrabWaiting;
   if (wordGuessPhaseControls) wordGuessPhaseControls.classList.toggle('is-hidden', !showWordGuessPhaseControls);
   if (wordGrabPhaseControls) wordGrabPhaseControls.classList.toggle('is-hidden', !showWordGrabPhaseControls);

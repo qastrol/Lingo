@@ -97,6 +97,10 @@ const revealStates = {
     displayedHistoryCount: 0,
     animating: false,
     revealedCells: 0,
+    lossRevealAnimating: false,
+    lossRevealCells: 0,
+    lossRevealChars: null,
+    lossRevealToken: null,
     lastWordToken: null,
     startPlayedToken: null,
     wonPlayedToken: null,
@@ -109,6 +113,10 @@ const revealStates = {
     displayedHistoryCount: 0,
     animating: false,
     revealedCells: 0,
+    lossRevealAnimating: false,
+    lossRevealCells: 0,
+    lossRevealChars: null,
+    lossRevealToken: null,
     lastWordToken: null,
     startPlayedToken: null,
     wonPlayedToken: null,
@@ -284,6 +292,12 @@ function handleTransitionSounds(previous, state) {
     }
   }
 
+  const invalidWordRejected = tenMessageChanged
+    && /woord staat niet in woordenlijst/i.test(String(state.message || ''));
+  if (invalidWordRejected) {
+    audioManager.playEvent('invalidWord', { fallbackMs: 700 });
+  }
+
   const inFinaleWordPhase = state.phase === 'finale'
     && state.scene === 'finale'
     && !state.finale?.cardPhase
@@ -317,11 +331,69 @@ function resetRevealState(manager, wordToken) {
   manager.displayedHistoryCount = 0;
   manager.animating = false;
   manager.revealedCells = 0;
+  manager.lossRevealAnimating = false;
+  manager.lossRevealCells = 0;
+  manager.lossRevealChars = null;
+  manager.lossRevealToken = null;
   manager.lastWordToken = wordToken;
   manager.wonPlayedToken = null;
   manager.lostPlayedToken = null;
   manager.pendingOutcomeSound = null;
   manager.pendingOutcomeToken = null;
+}
+
+function getOpenedSolutionChars(state) {
+  const length = Number(state?.currentWord?.length || 0);
+  if (!length) return null;
+  const opened = Array.isArray(state?.currentWord?.opened)
+    ? state.currentWord.opened.slice(0, length).map((letter) => String(letter || '').toUpperCase())
+    : [];
+  if (opened.length !== length) return null;
+  if (opened.some((letter) => !letter || letter === '_')) return null;
+  return opened;
+}
+
+function shouldRunLossRevealAnimation(manager, state, historyLength) {
+  if (!manager || !state?.currentWord) return false;
+  if (state.currentWord.solved) return false;
+  if (!['word', 'finale'].includes(String(state.currentWord.roundType || ''))) return false;
+  const message = String(state.message || '');
+  const isExplicitLossState = !!state.rounds?.completed
+    || /oplossing\s*:/i.test(message)
+    || /5\s+pogingen\s+voorbij/i.test(message);
+  if (!isExplicitLossState) return false;
+  const token = getWordToken(state);
+  if (!token || manager.lostPlayedToken === token) return false;
+  if (manager.animating || manager.lossRevealAnimating) return false;
+  if (manager.displayedHistoryCount < historyLength) return false;
+  return !!getOpenedSolutionChars(state);
+}
+
+async function animateLossRevealRow(manager, state) {
+  if (!manager || manager.lossRevealAnimating) return;
+  const token = getWordToken(state);
+  const chars = getOpenedSolutionChars(state);
+  if (!token || !chars?.length) return;
+
+  manager.lossRevealAnimating = true;
+  manager.lossRevealToken = token;
+  manager.lossRevealChars = chars;
+  manager.lossRevealCells = 0;
+  if (latestState) render(latestState);
+
+  for (let col = 0; col < chars.length; col += 1) {
+    manager.lossRevealCells = col + 1;
+    if (latestState) render(latestState);
+    await playSound('goed', 340);
+    if (col < chars.length - 1) {
+      await delay(SEQUENCE_SOUND_GAP_MS);
+    }
+  }
+
+  manager.lossRevealAnimating = false;
+  manager.lostPlayedToken = token;
+  if (latestState) render(latestState);
+  await playSound('verloren', 900);
 }
 
 function queueOutcomeSound(manager, wordToken, soundName) {
@@ -667,20 +739,23 @@ function splitLingoUnits(word) {
 function renderGuessGrid(target, state, manager, isActiveBoard) {
   if (!target) return;
   const length = Number(state.currentWord?.length || 5);
-  const rows = 5;
+  const baseRows = 5;
   const rawHistory = state.history || [];
   const bonusAttemptActive = !!state.currentWord?.bonusAttemptActive;
-  const history = bonusAttemptActive && rawHistory.length >= rows
-    ? rawHistory.slice(-(rows - 1))
-    : rawHistory.slice(-rows);
+  const showBonusInputRow = bonusAttemptActive && !state.currentWord?.solved && !state.rounds?.completed;
+  const wordToken = getWordToken(state);
+  const lossRevealActive = !!(manager
+    && manager.lossRevealToken === wordToken
+    && Array.isArray(manager.lossRevealChars)
+    && manager.lossRevealChars.length === length);
+  const history = rawHistory.slice(-baseRows);
+  const rows = Math.max(showBonusInputRow ? baseRows + 1 : baseRows, history.length + (lossRevealActive ? 1 : 0));
   const previewUnits = splitLingoUnits(String(state.liveGuessPreview || '')).slice(0, length);
   const previewRowIndex = history.length < rows ? history.length : -1;
   const opened = Array.isArray(state.currentWord?.opened)
     ? state.currentWord.opened.slice(0, length).map((letter) => String(letter || '').toUpperCase())
     : [];
   const canShowGifted = !state.currentWord?.solved && !state.rounds?.completed;
-
-  const wordToken = getWordToken(state);
   if (isActiveBoard && manager && wordToken && manager.lastWordToken !== wordToken) {
     resetRevealState(manager, wordToken);
   }
@@ -702,13 +777,6 @@ function renderGuessGrid(target, state, manager, isActiveBoard) {
       queueOutcomeSound(manager, wordToken, 'gewonnen');
     }
 
-    const shouldPlayLost = !state.currentWord?.solved
-      && !!state.rounds?.completed
-      && /oplossing/i.test(String(state.message || ''))
-      && manager.lostPlayedToken !== wordToken;
-    if (shouldPlayLost) {
-      queueOutcomeSound(manager, wordToken, 'verloren');
-    }
   }
 
   if (isActiveBoard && manager && state.currentWord && ['word', 'finale'].includes(state.currentWord.roundType)) {
@@ -719,6 +787,10 @@ function renderGuessGrid(target, state, manager, isActiveBoard) {
     }
     if (!manager.animating && history.length > manager.displayedHistoryCount) {
       animateNextGuess(manager, state, isActiveBoard ? 'active' : 'inactive');
+    }
+
+    if (shouldRunLossRevealAnimation(manager, state, history.length)) {
+      animateLossRevealRow(manager, state);
     }
 
     maybePlayQueuedOutcome(manager, state);
@@ -735,11 +807,16 @@ function renderGuessGrid(target, state, manager, isActiveBoard) {
     const row = document.createElement('div');
     row.className = 'guess-grid-row';
 
+    const isLossRevealRow = lossRevealActive && rowIndex === history.length;
     const entry = history[rowIndex];
     for (let col = 0; col < length; col += 1) {
       const cell = document.createElement('span');
       cell.className = 'guess-cell';
-      if (entry?.result?.[col]) {
+      if (isLossRevealRow) {
+        const revealCount = Number(manager?.lossRevealCells || 0);
+        const shown = col < revealCount || !manager?.lossRevealAnimating;
+        cell.textContent = shown ? String(manager.lossRevealChars[col] || '·') : '·';
+      } else if (entry?.result?.[col]) {
         const isFullyRevealedRow = rowIndex < fullyRevealedRows;
         const isPartialRevealCell = rowIndex === partialRowIndex && col < partialRevealCells;
         if (isFullyRevealedRow || isPartialRevealCell) {

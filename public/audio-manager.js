@@ -15,6 +15,8 @@
     wordCorrect: ['./sounds/gewonnen.mp3'],
     // Woord niet geraden (na laatste poging): verlies/fout-jingle.
     wordMissed: ['./sounds/verloren.mp3'],
+    // Woord afgekeurd omdat het niet in de woordenlijst staat (optioneel).
+    invalidWord: [],
     // Onthullen van een letter in het tienletterwoord: korte reveal/plop cue.
     tenLetterReveal: ['./sounds/goed.mp3'],
 

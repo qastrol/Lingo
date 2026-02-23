@@ -6,7 +6,10 @@ const { WebSocketServer } = require('ws');
 const PORT = process.env.PORT || 4310;
 const PUBLIC_DIR = __dirname;
 const BASIS_WORDS_PATH = path.join(__dirname, 'basiswoorden-gekeurd.txt');
-const GENERATED_WORDS_PATH = path.join(__dirname, 'lingo-woorden.json');
+const NL_FULL_WORDS_PATH = path.join(__dirname, 'nl_full.txt');
+const NL_50K_WORDS_PATH = path.join(__dirname, 'nl_50k.txt');
+const VALIDATION_WORD_LENGTHS = new Set([5, 6, 7, 8]);
+const GAME_WORD_LENGTHS = new Set([5, 6, 7, 8, 10]);
 
 const ROUND_SEQUENCE = [
   { key: 'r1', type: 'word', length: 5, label: '2x 5-letterwoorden (1/2)' },
@@ -79,12 +82,24 @@ function isAllowedWordShape(word) {
   return /^[a-z]+$/.test(word);
 }
 
-function parseSourceWords(lines) {
+function extractWordFromSourceLine(rawLine) {
+  const tokens = String(rawLine || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+  for (const token of tokens) {
+    if (isAllowedWordShape(token)) return token;
+  }
+  return '';
+}
+
+function parseSourceWords(lines, opts = {}) {
+  const onlyGameLengths = !!opts.onlyGameLengths;
+  const allowedLengths = opts.allowedLengths instanceof Set ? opts.allowedLengths : null;
   const grouped = {};
   lines.forEach((rawLine) => {
-    const word = normalizeWord(rawLine);
+    const word = extractWordFromSourceLine(rawLine);
     if (!word || !isAllowedWordShape(word)) return;
     const len = lingoLength(word);
+    if (onlyGameLengths && !GAME_WORD_LENGTHS.has(len)) return;
+    if (allowedLengths && !allowedLengths.has(len)) return;
     if (!grouped[len]) grouped[len] = new Set();
     grouped[len].add(word);
   });
@@ -96,37 +111,43 @@ function parseSourceWords(lines) {
   return out;
 }
 
-function loadWordsFromGeneratedFile() {
-  if (!fs.existsSync(GENERATED_WORDS_PATH)) return null;
-  try {
-    const raw = fs.readFileSync(GENERATED_WORDS_PATH, 'utf-8');
-    const parsed = JSON.parse(raw);
-    const source = parsed.wordsByLength || parsed;
-    const grouped = {};
+function loadWordsFromTextFile(filePath, opts = {}) {
+  if (!fs.existsSync(filePath)) return {};
+  const raw = fs.readFileSync(filePath, 'utf-8');
+  return parseSourceWords(raw.split(/\r?\n/), opts);
+}
 
-    Object.keys(source).forEach((lengthKey) => {
-      const bucket = Array.isArray(source[lengthKey]) ? source[lengthKey] : [];
-      const valid = bucket
-        .map(normalizeWord)
-        .filter(isAllowedWordShape)
-        .filter((word) => lingoLength(word) === Number(lengthKey));
-      grouped[lengthKey] = [...new Set(valid)].sort();
+function mergeGroupedWordLists(...sources) {
+  const groupedSets = {};
+  sources.forEach((source) => {
+    Object.keys(source || {}).forEach((lengthKey) => {
+      if (!groupedSets[lengthKey]) groupedSets[lengthKey] = new Set();
+      (source[lengthKey] || []).forEach((word) => groupedSets[lengthKey].add(word));
     });
+  });
 
-    return grouped;
-  } catch (err) {
-    console.warn('Kon lingo-woorden.json niet lezen:', err.message);
-    return null;
-  }
+  const merged = {};
+  Object.keys(groupedSets).forEach((lengthKey) => {
+    merged[lengthKey] = [...groupedSets[lengthKey]].sort();
+  });
+  return merged;
 }
 
-function loadWordsFromBasisFile() {
-  if (!fs.existsSync(BASIS_WORDS_PATH)) return {};
-  const raw = fs.readFileSync(BASIS_WORDS_PATH, 'utf-8');
-  return parseSourceWords(raw.split(/\r?\n/));
-}
+const DICTIONARY_WORDS = mergeGroupedWordLists(
+  loadWordsFromTextFile(NL_FULL_WORDS_PATH, { allowedLengths: VALIDATION_WORD_LENGTHS }),
+  loadWordsFromTextFile(BASIS_WORDS_PATH, { allowedLengths: VALIDATION_WORD_LENGTHS })
+);
 
-const WORDS = loadWordsFromGeneratedFile() || loadWordsFromBasisFile();
+const GAME_WORDS = loadWordsFromTextFile(NL_50K_WORDS_PATH, { onlyGameLengths: true });
+
+const dictionaryCount = Object.values(DICTIONARY_WORDS).reduce((sum, bucket) => sum + (Array.isArray(bucket) ? bucket.length : 0), 0);
+const gameWordCount = Object.values(GAME_WORDS).reduce((sum, bucket) => sum + (Array.isArray(bucket) ? bucket.length : 0), 0);
+if (!dictionaryCount) {
+  console.warn('Woordenboek is leeg. Controleer nl_full.txt en basiswoorden-gekeurd.txt.');
+}
+if (!gameWordCount) {
+  console.warn('Spelwoordenlijst is leeg. Controleer nl_50k.txt.');
+}
 
 function createCard(parity, preMarked) {
   const base = range(1, 70).filter((n) => (parity === 'odd' ? n % 2 === 1 : n % 2 === 0));
@@ -195,7 +216,7 @@ const state = createInitialState();
 function getWord(length, firstLetter, avoidFirstLetter) {
   const first = firstLetter ? normalizeWord(firstLetter) : null;
   const avoid = avoidFirstLetter ? normalizeWord(avoidFirstLetter) : null;
-  const all = WORDS[length] || [];
+  const all = GAME_WORDS[length] || DICTIONARY_WORDS[length] || [];
   const pool = all.filter((word) => {
     if (!first) return true;
     return splitLingoUnits(word)[0] === first;
@@ -255,6 +276,31 @@ function makeBonusLetter(word, opened) {
 
 function countHiddenLetters(opened) {
   return (opened || []).filter((cell) => !cell || cell === '_').length;
+}
+
+function revealCurrentWordSolution() {
+  if (!state.currentWord?.solution || !Array.isArray(state.currentWord?.opened)) return;
+  const units = splitLingoUnits(state.currentWord.solution);
+  for (let index = 0; index < units.length; index += 1) {
+    state.currentWord.opened[index] = toDisplayUnit(units[index]);
+  }
+}
+
+function applyInvalidDictionaryPenalty() {
+  if (!state.currentWord) return;
+  switchTurn();
+  const hiddenCount = countHiddenLetters(state.currentWord.opened);
+  let bonusGiven = false;
+  if (hiddenCount > 1) {
+    const bonus = makeBonusLetter(state.currentWord.solution, state.currentWord.opened);
+    if (bonus) {
+      state.currentWord.opened[bonus.index] = bonus.letter;
+      bonusGiven = true;
+    }
+  }
+  state.message = bonusGiven
+    ? `Ongeldig: woord staat niet in woordenlijst (poging kwijt). Beurt wisselt naar ${state.teams[state.activeTeam].name}; bonusletter gegeven.`
+    : `Ongeldig: woord staat niet in woordenlijst (poging kwijt). Beurt wisselt naar ${state.teams[state.activeTeam].name}; geen bonusletter (zou het woord volledig onthullen).`;
 }
 
 function clearTenRevealTimer() {
@@ -521,11 +567,31 @@ function applyFinaleGuess(rawGuess) {
     state.message = 'Start eerst handmatig de finale.';
     return;
   }
+  if (Number(state.currentWord.attempts || 0) >= cfg.maxGuesses) {
+    state.message = 'Maximaal 5 pogingen voor dit finalewoord bereikt. Wacht op het volgende woord.';
+    return;
+  }
 
   state.liveGuessPreview = '';
   const validation = validateGuess(rawGuess);
   if (!validation.ok) {
-    state.message = `Ongeldig: ${validation.reason}`;
+    if (validation.code === 'not_in_dictionary') {
+      state.currentWord.attempts += 1;
+      applyInvalidDictionaryPenalty();
+
+      if (state.currentWord.attempts >= cfg.maxGuesses) {
+        revealFinaleSolutionWord();
+        state.message = `Finale: 5 pogingen voorbij. Oplossing: ${state.currentWord.solution.toUpperCase()}. Volgend woord.`;
+        setTimeout(() => {
+          if (state.phase !== 'finale' || state.finale.cardPhase || !state.finale.active) return;
+          setupFinaleWord();
+          revealFinaleGiftLetters();
+          broadcastState();
+        }, 2000);
+      }
+    } else {
+      state.message = `Ongeldig: ${validation.reason}`;
+    }
     return;
   }
 
@@ -547,6 +613,18 @@ function applyFinaleGuess(rawGuess) {
     state.message = `Finale: woord goed. Ballen beschikbaar: ${state.finale.drawsRemaining}.`;
     // Wacht zodat de letter-voor-letter sequentie + gewonnen-geluid kan afspelen
     setTimeout(() => {
+      setupFinaleWord();
+      revealFinaleGiftLetters();
+      broadcastState();
+    }, 2000);
+    return;
+  }
+
+  if (state.currentWord.attempts >= cfg.maxGuesses) {
+    revealFinaleSolutionWord();
+    state.message = `Finale: 5 pogingen voorbij. Oplossing: ${state.currentWord.solution.toUpperCase()}. Volgend woord.`;
+    setTimeout(() => {
+      if (state.phase !== 'finale' || state.finale.cardPhase || !state.finale.active) return;
       setupFinaleWord();
       revealFinaleGiftLetters();
       broadcastState();
@@ -885,11 +963,10 @@ function validateGuess(guess) {
   if (!state.currentWord) return { ok: false, reason: 'Geen actief woord.' };
 
   const normalized = normalizeWord(guess);
-  if (!isAllowedWordShape(normalized)) return { ok: false, reason: 'Alleen kleine letters a-z toegestaan.' };
-  if (lingoLength(normalized) !== state.currentWord.length) return { ok: false, reason: 'Onjuiste woordlengte.' };
-
-  const dictionary = WORDS[state.currentWord.length] || [];
-  if (!dictionary.includes(normalized)) return { ok: false, reason: 'Woord staat niet in woordenlijst.' };
+  const dictionary = DICTIONARY_WORDS[state.currentWord.length] || [];
+  if (!dictionary.includes(normalized)) {
+    return { ok: false, reason: 'Woord staat niet in woordenlijst.', code: 'not_in_dictionary' };
+  }
 
   return { ok: true, word: normalized };
 }
@@ -913,8 +990,36 @@ function applyGuess(rawGuess, opts = {}) {
   const validation = validateGuess(rawGuess);
 
   if (!validation.ok) {
-    state.message = `Ongeldig: ${validation.reason}`;
-    if (opts.penaltySwitch) switchTurn();
+    if (validation.code === 'not_in_dictionary') {
+      state.currentWord.attempts += 1;
+      applyInvalidDictionaryPenalty();
+
+      if (state.currentWord.length === 8) {
+        if (state.currentWord.attempts >= 6) {
+          revealCurrentWordSolution();
+          finishRound(`Niet geraden. Oplossing: ${state.currentWord.solution.toUpperCase()}.`);
+          return;
+        }
+        state.guessedThisTurn = [];
+        return;
+      }
+
+      if (state.currentWord.attempts < cfg.maxGuesses) return;
+
+      if (state.currentWord.attempts === cfg.maxGuesses && !state.currentWord.bonusAttemptUsed) {
+        state.currentWord.bonusAttemptActive = true;
+        state.currentWord.bonusAttemptUsed = true;
+        state.message += ' Vijf pogingen voorbij: nog één kans.';
+        return;
+      }
+
+      revealCurrentWordSolution();
+      finishRound(`Niet geraden. Oplossing: ${state.currentWord.solution.toUpperCase()}.`);
+      return;
+    } else {
+      state.message = `Ongeldig: ${validation.reason}`;
+      if (opts.penaltySwitch) switchTurn();
+    }
     return;
   }
 
@@ -949,6 +1054,7 @@ function applyGuess(rawGuess, opts = {}) {
   if (state.currentWord.length === 8) {
     const maxAttempts = 6;
     if (state.currentWord.attempts >= maxAttempts) {
+      revealCurrentWordSolution();
       finishRound(`Niet geraden. Oplossing: ${state.currentWord.solution.toUpperCase()}.`);
       return;
     }
@@ -961,6 +1067,7 @@ function applyGuess(rawGuess, opts = {}) {
   if (!state.currentWord.singleAttempt && state.currentWord.bonusAttemptActive) {
     state.currentWord.bonusAttemptActive = false;
     state.currentWord.bonusAttemptUsed = true;
+    revealCurrentWordSolution();
     finishRound(`Laatste kans gemist. Oplossing: ${state.currentWord.solution.toUpperCase()}.`);
     return;
   }
@@ -974,16 +1081,23 @@ function applyGuess(rawGuess, opts = {}) {
     if (!state.currentWord.singleAttempt && !state.currentWord.bonusAttemptUsed) {
       switchTurn();
       const hiddenCount = countHiddenLetters(state.currentWord.opened);
+      let bonusGiven = false;
       if (hiddenCount > 1) {
         const bonus = makeBonusLetter(state.currentWord.solution, state.currentWord.opened);
-        if (bonus) state.currentWord.opened[bonus.index] = bonus.letter;
+        if (bonus) {
+          state.currentWord.opened[bonus.index] = bonus.letter;
+          bonusGiven = true;
+        }
       }
       state.currentWord.bonusAttemptActive = true;
       state.currentWord.bonusAttemptUsed = true;
-      state.message = `Vijf pogingen voorbij. ${state.teams[state.activeTeam].name} krijgt nog één kans.`;
+      state.message = bonusGiven
+        ? `Vijf pogingen voorbij. Beurtwissel: ${state.teams[state.activeTeam].name} krijgt een letter cadeau en nog één kans.`
+        : `Vijf pogingen voorbij. Beurtwissel: ${state.teams[state.activeTeam].name} krijgt nog één kans (geen cadeauletter, anders wordt het woord volledig onthuld).`;
       return;
     }
 
+    revealCurrentWordSolution();
     finishRound(`Niet geraden. Oplossing: ${state.currentWord.solution.toUpperCase()}.`);
   }
 }
@@ -1190,7 +1304,10 @@ function applyAction(action, payload = {}) {
       }
       break;
     case 'revealSolution':
-      if (state.currentWord) finishRound(`Oplossing: ${state.currentWord.solution.toUpperCase()}.`);
+      if (state.currentWord) {
+        revealCurrentWordSolution();
+        finishRound(`Oplossing: ${state.currentWord.solution.toUpperCase()}.`);
+      }
       break;
     case 'proceedToFinale':
       if (state.scene === 'tussenstand') {
