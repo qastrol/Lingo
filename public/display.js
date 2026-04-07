@@ -81,6 +81,11 @@ const teamAPhotoStandings = document.getElementById('teamAPhotoStandings');
 const teamBPhotoStandings = document.getElementById('teamBPhotoStandings');
 const teamAScoreStandings = document.getElementById('teamAScoreStandings');
 const teamBScoreStandings = document.getElementById('teamBScoreStandings');
+const lobbyTeams = document.getElementById('lobbyTeams');
+const lobbyTeamBCard = document.getElementById('lobbyTeamBCard');
+const standingsLayout = document.getElementById('standingsLayout');
+const standingsTeamB = document.getElementById('standingsTeamB');
+const scoreStripTen = document.getElementById('scoreStripTen');
 
 const slideNoConnection = document.getElementById('slide-no-connection');
 const slideWaiting = document.getElementById('slide-waiting');
@@ -96,6 +101,10 @@ const revealStates = {
   word: {
     displayedHistoryCount: 0,
     animating: false,
+    shiftAnimating: false,
+    shiftToken: null,
+    lastRawHistoryCount: 0,
+    lastShowBonusInputRow: false,
     revealedCells: 0,
     lossRevealAnimating: false,
     lossRevealCells: 0,
@@ -112,6 +121,10 @@ const revealStates = {
   finale: {
     displayedHistoryCount: 0,
     animating: false,
+    shiftAnimating: false,
+    shiftToken: null,
+    lastRawHistoryCount: 0,
+    lastShowBonusInputRow: false,
     revealedCells: 0,
     lossRevealAnimating: false,
     lossRevealCells: 0,
@@ -169,6 +182,23 @@ const TEN_REVEAL_STAGGER_MS = 190;
 const TEN_REVEAL_ANIM_MS = 520;
 
 const TEAM_PHOTO_FALLBACK = './assets/avatar.png';
+
+function applyDisplayTeamMode(singleTeamMode) {
+  const hideTeamB = !!singleTeamMode;
+  const teamBContainers = [
+    scoreTeamBTen,
+    scoreTeamBFinaleWord,
+    scoreTeamBFinaleGrab,
+    lobbyTeamBCard,
+    standingsTeamB
+  ];
+  teamBContainers.forEach((element) => element?.classList.toggle('is-hidden', hideTeamB));
+  scoreTeamB?.classList.toggle('is-empty-slot', hideTeamB);
+  scoreTeamBGrab?.classList.toggle('is-empty-slot', hideTeamB);
+  lobbyTeams?.classList.toggle('single-team', hideTeamB);
+  standingsLayout?.classList.toggle('single-team', hideTeamB);
+  scoreStripTen?.classList.toggle('single-team', hideTeamB);
+}
 
 function setTeamPhoto(imgEl, url, fallbackAlt) {
   if (!imgEl) return;
@@ -241,6 +271,10 @@ function getLastDrawKey(state) {
 function handleTransitionSounds(previous, state) {
   if (!audioManager || !previous) return;
 
+  const messageChanged = String(previous.message || '') !== String(state.message || '');
+  const invalidWordRejected = messageChanged
+    && /(woord staat niet in woordenlijst|ongeldige poging\/te laat)/i.test(String(state.message || ''));
+
   const inWordRound = state.phase === 'hoofdspel'
     && state.scene === 'woord'
     && !state.rounds?.completed
@@ -250,6 +284,7 @@ function handleTransitionSounds(previous, state) {
   const turnSwitchedMidTurn = inWordRound
     && previous.activeTeam !== state.activeTeam
     && Number(state.currentWord?.attempts || 0) > 0
+    && !invalidWordRejected
     && !state.currentWord?.solved;
   if (turnSwitchedMidTurn) {
     audioManager.playEvent('turnSwitch', { fallbackMs: 700 });
@@ -257,12 +292,23 @@ function handleTransitionSounds(previous, state) {
 
   const prevLastDraw = getLastDrawKey(previous);
   const nextLastDraw = getLastDrawKey(state);
-  const inGrabLikePhase = !!state.grabPhase?.active || (state.phase === 'finale' && !!state.finale?.cardPhase);
-  if (inGrabLikePhase && nextLastDraw && prevLastDraw !== nextLastDraw) {
-    audioManager.playEvent('grabDraw', { fallbackMs: 650 });
-    if (state.pot?.lastDraws?.[0]?.kind === 'red') {
-      audioManager.playEvent('redBall', { fallbackMs: 900 });
+  const inGrabPhase = !!state.grabPhase?.active;
+  if (inGrabPhase && nextLastDraw && prevLastDraw !== nextLastDraw) {
+    audioManager.stopChannel?.('soundboardGreen');
+    const drawKind = String(state.pot?.lastDraws?.[0]?.kind || '');
+    if (drawKind === 'red') {
+      audioManager.playEvent('grabRedBall', { fallbackMs: 900 });
+    } else if (drawKind === 'green') {
+      audioManager.playEvent('grabGreenBall', { fallbackMs: 900 });
+    } else {
+      audioManager.playEvent('grabDraw', { fallbackMs: 650 });
     }
+  }
+
+  const previousGreenToken = Number(previous.soundboard?.greenToken || 0);
+  const currentGreenToken = Number(state.soundboard?.greenToken || 0);
+  if (currentGreenToken > previousGreenToken) {
+    audioManager.playEventOnChannel?.('soundboardGreen', 'soundboardGreen', { fallbackMs: 0 });
   }
 
   const markedIncreased = [0, 1].some((teamIndex) => getMarkedCountByTeam(state, teamIndex) > getMarkedCountByTeam(previous, teamIndex));
@@ -281,7 +327,7 @@ function handleTransitionSounds(previous, state) {
     audioManager.playEvent('lingoOrThreeGreen', { fallbackMs: 900 });
   }
 
-  const tenMessageChanged = String(previous.message || '') !== String(state.message || '');
+  const tenMessageChanged = messageChanged;
   const inTenRoundContext = state.phase === 'hoofdspel' && state.scene === 'tien';
   if (inTenRoundContext && tenMessageChanged) {
     const message = String(state.message || '').toLowerCase();
@@ -292,10 +338,8 @@ function handleTransitionSounds(previous, state) {
     }
   }
 
-  const invalidWordRejected = tenMessageChanged
-    && /woord staat niet in woordenlijst/i.test(String(state.message || ''));
   if (invalidWordRejected) {
-    audioManager.playEvent('invalidWord', { fallbackMs: 700 });
+    audioManager.playEvent('invalidWord', { random: true, fallbackMs: 0 });
   }
 
   const inFinaleWordPhase = state.phase === 'finale'
@@ -330,6 +374,10 @@ function getWordToken(state) {
 function resetRevealState(manager, wordToken) {
   manager.displayedHistoryCount = 0;
   manager.animating = false;
+  manager.shiftAnimating = false;
+  manager.shiftToken = null;
+  manager.lastRawHistoryCount = 0;
+  manager.lastShowBonusInputRow = false;
   manager.revealedCells = 0;
   manager.lossRevealAnimating = false;
   manager.lossRevealCells = 0;
@@ -359,8 +407,7 @@ function shouldRunLossRevealAnimation(manager, state, historyLength) {
   if (!['word', 'finale'].includes(String(state.currentWord.roundType || ''))) return false;
   const message = String(state.message || '');
   const isExplicitLossState = !!state.rounds?.completed
-    || /oplossing\s*:/i.test(message)
-    || /5\s+pogingen\s+voorbij/i.test(message);
+    || /oplossing\s*:/i.test(message);
   if (!isExplicitLossState) return false;
   const token = getWordToken(state);
   if (!token || manager.lostPlayedToken === token) return false;
@@ -392,6 +439,10 @@ async function animateLossRevealRow(manager, state) {
 
   manager.lossRevealAnimating = false;
   manager.lostPlayedToken = token;
+  if (manager.shiftAnimating) {
+    manager.shiftAnimating = false;
+    manager.shiftToken = null;
+  }
   if (latestState) render(latestState);
   await playSound('verloren', 900);
 }
@@ -431,8 +482,14 @@ async function animateNextGuess(manager, state, boardKey) {
     if (latestState) render(latestState);
 
     const cellState = entry?.result?.[col]?.state;
-    const soundName = cellState === 'correct' ? 'goed' : cellState === 'present' ? 'oranje' : 'fout';
-    playSound(soundName, 340);
+    const soundName = cellState === 'correct'
+      ? 'goed'
+      : cellState === 'present'
+        ? 'oranje'
+        : cellState === 'invalid'
+          ? null
+          : 'fout';
+    if (soundName) playSound(soundName, 340);
     if (col < length - 1) {
       await delay(SEQUENCE_SOUND_GAP_MS);
     }
@@ -446,6 +503,13 @@ async function animateNextGuess(manager, state, boardKey) {
   if (latestState && (latestState.history || []).length > manager.displayedHistoryCount) {
     await animateNextGuess(manager, latestState, boardKey);
     return;
+  }
+
+  if (manager.shiftAnimating && !shouldRunLossRevealAnimation(manager, latestState, (latestState?.history || []).length)) {
+    await delay(200);
+    manager.shiftAnimating = false;
+    manager.shiftToken = null;
+    if (latestState) render(latestState);
   }
 
   if (latestState) {
@@ -742,24 +806,48 @@ function renderGuessGrid(target, state, manager, isActiveBoard) {
   const baseRows = 5;
   const rawHistory = state.history || [];
   const bonusAttemptActive = !!state.currentWord?.bonusAttemptActive;
-  const showBonusInputRow = bonusAttemptActive && !state.currentWord?.solved && !state.rounds?.completed;
+  const showBonusInputRow = bonusAttemptActive && !state.currentWord?.solved && !state.rounds?.completed && rawHistory.length < 6;
   const wordToken = getWordToken(state);
+  if (isActiveBoard && manager && wordToken && manager.lastWordToken !== wordToken) {
+    resetRevealState(manager, wordToken);
+  }
   const lossRevealActive = !!(manager
     && manager.lossRevealToken === wordToken
     && Array.isArray(manager.lossRevealChars)
     && manager.lossRevealChars.length === length);
-  const history = rawHistory.slice(-baseRows);
-  const rows = Math.max(showBonusInputRow ? baseRows + 1 : baseRows, history.length + (lossRevealActive ? 1 : 0));
+  const reservedRows = (showBonusInputRow ? 1 : 0) + (lossRevealActive ? 1 : 0);
+  const visibleHistoryRows = Math.max(0, baseRows - reservedRows);
+  if (isActiveBoard && manager) {
+    const previousRawHistoryCount = Number(manager.lastRawHistoryCount || 0);
+    const rawHistoryIncreased = rawHistory.length > previousRawHistoryCount;
+    const previousShowBonusInputRow = !!manager.lastShowBonusInputRow;
+    const bonusRowActivated = showBonusInputRow && !previousShowBonusInputRow && rawHistory.length >= baseRows;
+    const historyExceedsVisible = rawHistory.length > visibleHistoryRows;
+    const shouldStartShift = (rawHistoryIncreased && historyExceedsVisible) || bonusRowActivated;
+
+    if (shouldStartShift && wordToken) {
+      const shiftToken = `${wordToken}|${rawHistory.length}|${lossRevealActive}|${bonusRowActivated}`;
+      if (manager.shiftToken !== shiftToken) {
+        manager.shiftAnimating = true;
+        manager.shiftToken = shiftToken;
+      }
+    }
+
+    manager.lastRawHistoryCount = rawHistory.length;
+    manager.lastShowBonusInputRow = showBonusInputRow;
+  }
+
+  const shiftActive = !!(isActiveBoard && manager && manager.shiftAnimating);
+  const displayRows = shiftActive ? visibleHistoryRows + 1 : visibleHistoryRows;
+  const history = rawHistory.slice(-displayRows);
+  const historyStartIndex = Math.max(0, rawHistory.length - history.length);
+  const rows = Math.max(baseRows, history.length + (showBonusInputRow ? 1 : 0) + (lossRevealActive ? 1 : 0));
   const previewUnits = splitLingoUnits(String(state.liveGuessPreview || '')).slice(0, length);
   const previewRowIndex = history.length < rows ? history.length : -1;
   const opened = Array.isArray(state.currentWord?.opened)
     ? state.currentWord.opened.slice(0, length).map((letter) => String(letter || '').toUpperCase())
     : [];
   const canShowGifted = !state.currentWord?.solved && !state.rounds?.completed;
-  if (isActiveBoard && manager && wordToken && manager.lastWordToken !== wordToken) {
-    resetRevealState(manager, wordToken);
-  }
-
   if (isActiveBoard && manager && wordToken) {
     const shouldPlayBegin = isBeginWord(state)
       && !state.currentWord?.solved
@@ -780,28 +868,29 @@ function renderGuessGrid(target, state, manager, isActiveBoard) {
   }
 
   if (isActiveBoard && manager && state.currentWord && ['word', 'finale'].includes(state.currentWord.roundType)) {
-    if ((history.length < manager.displayedHistoryCount) || (history.length === 0 && manager.displayedHistoryCount !== 0)) {
-      manager.displayedHistoryCount = history.length;
+    if ((rawHistory.length < manager.displayedHistoryCount) || (rawHistory.length === 0 && manager.displayedHistoryCount !== 0)) {
+      manager.displayedHistoryCount = rawHistory.length;
       manager.revealedCells = 0;
       manager.animating = false;
     }
-    if (!manager.animating && history.length > manager.displayedHistoryCount) {
+    if (!manager.animating && rawHistory.length > manager.displayedHistoryCount) {
       animateNextGuess(manager, state, isActiveBoard ? 'active' : 'inactive');
     }
 
-    if (shouldRunLossRevealAnimation(manager, state, history.length)) {
+    if (shouldRunLossRevealAnimation(manager, state, rawHistory.length)) {
       animateLossRevealRow(manager, state);
     }
 
     maybePlayQueuedOutcome(manager, state);
   }
 
-  const fullyRevealedRows = (isActiveBoard && manager) ? manager.displayedHistoryCount : history.length;
-  const partialRowIndex = (isActiveBoard && manager && manager.animating) ? manager.displayedHistoryCount : -1;
+  const fullyRevealedRawCount = (isActiveBoard && manager) ? manager.displayedHistoryCount : rawHistory.length;
+  const partialRowRawIndex = (isActiveBoard && manager && manager.animating) ? manager.displayedHistoryCount : -1;
   const partialRevealCells = (isActiveBoard && manager && manager.animating) ? manager.revealedCells : 0;
 
   target.innerHTML = '';
   target.style.setProperty('--grid-cols', String(length));
+  target.classList.toggle('is-shifting', shiftActive);
 
   for (let rowIndex = 0; rowIndex < rows; rowIndex += 1) {
     const row = document.createElement('div');
@@ -809,6 +898,7 @@ function renderGuessGrid(target, state, manager, isActiveBoard) {
 
     const isLossRevealRow = lossRevealActive && rowIndex === history.length;
     const entry = history[rowIndex];
+    const rawRowIndex = historyStartIndex + rowIndex;
     for (let col = 0; col < length; col += 1) {
       const cell = document.createElement('span');
       cell.className = 'guess-cell';
@@ -817,8 +907,8 @@ function renderGuessGrid(target, state, manager, isActiveBoard) {
         const shown = col < revealCount || !manager?.lossRevealAnimating;
         cell.textContent = shown ? String(manager.lossRevealChars[col] || '·') : '·';
       } else if (entry?.result?.[col]) {
-        const isFullyRevealedRow = rowIndex < fullyRevealedRows;
-        const isPartialRevealCell = rowIndex === partialRowIndex && col < partialRevealCells;
+        const isFullyRevealedRow = rawRowIndex < fullyRevealedRawCount;
+        const isPartialRevealCell = rawRowIndex === partialRowRawIndex && col < partialRevealCells;
         if (isFullyRevealedRow || isPartialRevealCell) {
           cell.classList.add(entry.result[col].state);
         }
@@ -930,6 +1020,8 @@ function showSlide(name) {
 function render(state) {
   handleTransitionSounds(previousState, state);
   latestState = state;
+  const singleTeamMode = state.gameMode === 'single';
+  applyDisplayTeamMode(singleTeamMode);
   const a = state.teams?.[0];
   const b = state.teams?.[1];
   if (!a || !b) return;
@@ -963,45 +1055,59 @@ function render(state) {
   teamAScoreTen.textContent = a.score;
   if (teamAScoreGrab) teamAScoreGrab.textContent = a.score;
 
-  setAdaptiveTeamName(teamBName, b.name);
-  setAdaptiveTeamName(teamBNameWord, b.name);
-  setAdaptiveTeamName(teamBNameGrab, b.name);
-  setAdaptiveTeamName(teamBNameFinaleWord, b.name);
-  setAdaptiveTeamName(teamBNameFinaleGrab, b.name);
-  setAdaptiveTeamName(teamBNameLobby, b.name);
-  teamBScore.textContent = b.score;
-  setAdaptiveTeamName(teamBNameTen, b.name);
-  teamBScoreTen.textContent = b.score;
-  if (teamBScoreGrab) teamBScoreGrab.textContent = b.score;
+  if (singleTeamMode) {
+    if (teamBName) teamBName.textContent = '';
+    if (teamBNameWord) teamBNameWord.textContent = '';
+    if (teamBNameGrab) teamBNameGrab.textContent = '';
+    if (teamBNameFinaleWord) teamBNameFinaleWord.textContent = '';
+    if (teamBNameFinaleGrab) teamBNameFinaleGrab.textContent = '';
+    if (teamBNameLobby) teamBNameLobby.textContent = '';
+    if (teamBScore) teamBScore.textContent = '';
+    if (teamBNameTen) teamBNameTen.textContent = '';
+    if (teamBScoreTen) teamBScoreTen.textContent = '';
+    if (teamBScoreGrab) teamBScoreGrab.textContent = '';
+    if (teamBPhotoGrab) teamBPhotoGrab.classList.add('is-hidden');
+  } else {
+    setAdaptiveTeamName(teamBName, b.name);
+    setAdaptiveTeamName(teamBNameWord, b.name);
+    setAdaptiveTeamName(teamBNameGrab, b.name);
+    setAdaptiveTeamName(teamBNameFinaleWord, b.name);
+    setAdaptiveTeamName(teamBNameFinaleGrab, b.name);
+    setAdaptiveTeamName(teamBNameLobby, b.name);
+    teamBScore.textContent = b.score;
+    setAdaptiveTeamName(teamBNameTen, b.name);
+    teamBScoreTen.textContent = b.score;
+    if (teamBScoreGrab) teamBScoreGrab.textContent = b.score;
+  }
   if (teamAScoreFinaleWord) teamAScoreFinaleWord.textContent = a.score;
-  if (teamBScoreFinaleWord) teamBScoreFinaleWord.textContent = b.score;
+  if (teamBScoreFinaleWord) teamBScoreFinaleWord.textContent = singleTeamMode ? '' : b.score;
   if (teamAScoreFinaleGrab) teamAScoreFinaleGrab.textContent = a.score;
-  if (teamBScoreFinaleGrab) teamBScoreFinaleGrab.textContent = b.score;
+  if (teamBScoreFinaleGrab) teamBScoreFinaleGrab.textContent = singleTeamMode ? '' : b.score;
   setTeamPhoto(teamAPhotoWord, a.photoUrl, a.name);
-  setTeamPhoto(teamBPhotoWord, b.photoUrl, b.name);
+  if (!singleTeamMode) setTeamPhoto(teamBPhotoWord, b.photoUrl, b.name);
   setTeamPhoto(teamAPhotoTen, a.photoUrl, a.name);
-  setTeamPhoto(teamBPhotoTen, b.photoUrl, b.name);
+  if (!singleTeamMode) setTeamPhoto(teamBPhotoTen, b.photoUrl, b.name);
   setTeamPhoto(teamAPhotoGrab, a.photoUrl, a.name);
-  setTeamPhoto(teamBPhotoGrab, b.photoUrl, b.name);
+  if (!singleTeamMode) setTeamPhoto(teamBPhotoGrab, b.photoUrl, b.name);
   setTeamPhoto(teamAPhotoFinaleWord, a.photoUrl, a.name);
-  setTeamPhoto(teamBPhotoFinaleWord, b.photoUrl, b.name);
+  if (!singleTeamMode) setTeamPhoto(teamBPhotoFinaleWord, b.photoUrl, b.name);
   setTeamPhoto(teamAPhotoFinaleGrab, a.photoUrl, a.name);
-  setTeamPhoto(teamBPhotoFinaleGrab, b.photoUrl, b.name);
+  if (!singleTeamMode) setTeamPhoto(teamBPhotoFinaleGrab, b.photoUrl, b.name);
   setTeamPhoto(teamAPhotoLobby, a.photoUrl, a.name);
-  setTeamPhoto(teamBPhotoLobby, b.photoUrl, b.name);
+  if (!singleTeamMode) setTeamPhoto(teamBPhotoLobby, b.photoUrl, b.name);
   setAdaptiveTeamName(teamANameStandings, a.name);
-  setAdaptiveTeamName(teamBNameStandings, b.name);
+  if (!singleTeamMode) setAdaptiveTeamName(teamBNameStandings, b.name);
   setTeamPhoto(teamAPhotoStandings, a.photoUrl, a.name);
-  setTeamPhoto(teamBPhotoStandings, b.photoUrl, b.name);
+  if (!singleTeamMode) setTeamPhoto(teamBPhotoStandings, b.photoUrl, b.name);
   if (teamAScoreStandings) teamAScoreStandings.textContent = a.score;
-  if (teamBScoreStandings) teamBScoreStandings.textContent = b.score;
+  if (teamBScoreStandings) teamBScoreStandings.textContent = singleTeamMode ? '' : b.score;
 
   scoreTeamA.classList.toggle('is-active-turn', state.activeTeam === 0);
-  scoreTeamB.classList.toggle('is-active-turn', state.activeTeam === 1);
+  scoreTeamB.classList.toggle('is-active-turn', !singleTeamMode && state.activeTeam === 1);
   scoreTeamATen.classList.toggle('is-active-turn', state.activeTeam === 0);
   scoreTeamBTen.classList.toggle('is-active-turn', state.activeTeam === 1);
   if (scoreTeamAGrab) scoreTeamAGrab.classList.toggle('is-active-turn', state.activeTeam === 0);
-  if (scoreTeamBGrab) scoreTeamBGrab.classList.toggle('is-active-turn', state.activeTeam === 1);
+  if (scoreTeamBGrab) scoreTeamBGrab.classList.toggle('is-active-turn', !singleTeamMode && state.activeTeam === 1);
   if (scoreTeamAFinaleWord) scoreTeamAFinaleWord.classList.toggle('is-active-turn', state.activeTeam === 0);
   if (scoreTeamBFinaleWord) scoreTeamBFinaleWord.classList.toggle('is-active-turn', state.activeTeam === 1);
   if (scoreTeamAFinaleGrab) scoreTeamAFinaleGrab.classList.toggle('is-active-turn', state.activeTeam === 0);

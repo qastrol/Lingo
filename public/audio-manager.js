@@ -15,15 +15,26 @@
     wordCorrect: ['./sounds/gewonnen.mp3'],
     // Woord niet geraden (na laatste poging): verlies/fout-jingle.
     wordMissed: ['./sounds/verloren.mp3'],
-    // Woord afgekeurd omdat het niet in de woordenlijst staat (optioneel).
-    invalidWord: [],
+    // Woord afgekeurd omdat het niet in de woordenlijst staat.
+    invalidWord: [
+      './sounds/jp1.mp3',
+      './sounds/jp2.mp3',
+      './sounds/jp3.mp3',
+      './sounds/geengoedwoord.mp3'
+    ],
     // Onthullen van een letter in het tienletterwoord: korte reveal/plop cue.
-    tenLetterReveal: ['./sounds/goed.mp3'],
+    tenLetterReveal: ['./sounds/tienletterwoord.mp3'],
 
     // Teamwissel tijdens woordronde: korte "jij bent" cue (optioneel).
     turnSwitch: [],
     // Bal getrokken in grabbelfase/finale kaartfase: trek-/loting-geluid.
-    grabDraw: [],
+    grabDraw: ['./sounds/bal.mp3'],
+    // Rode bal in grabbelfase.
+    grabRedBall: ['./sounds/rodebal.mp3'],
+    // Groene bal in grabbelfase.
+    grabGreenBall: ['./sounds/groenebal.mp3'],
+    // Handmatige soundboard-knop (groen).
+    soundboardGreen: ['./sounds/groen.mp3'],
     // Getal wordt afgestreept op kaart: subtiele "markeer" klik/plop.
     cardMarked: [],
 
@@ -84,7 +95,7 @@
   function createLingoAudioManager() {
     const config = deepClone(DEFAULT_CONFIG);
     const rotationIndexes = {};
-    const playing = new Map();
+    const channelPlayers = new Map();
     let currentMusic = null;
     let currentMusicKey = '';
 
@@ -103,10 +114,17 @@
       return source;
     }
 
+    function pickRandomSource(eventName) {
+      const list = getEventList(eventName);
+      if (!list.length) return '';
+      const index = Math.floor(Math.random() * list.length);
+      return list[index] || '';
+    }
+
     function playSource(source, options = {}) {
       const src = String(source || '').trim();
       if (!src) return Promise.resolve();
-      const fallbackMs = Number(options.fallbackMs || 500);
+      const fallbackMs = options.fallbackMs == null ? 500 : Number(options.fallbackMs);
       const volume = options.volume == null ? 1 : Number(options.volume);
       const loop = !!options.loop;
       return new Promise((resolve) => {
@@ -125,12 +143,67 @@
         audio.addEventListener('error', finish, { once: true });
         audio.play().catch(finish);
 
-        if (!loop) setTimeout(finish, fallbackMs);
+        if (!loop && Number.isFinite(fallbackMs) && fallbackMs > 0) {
+          setTimeout(finish, fallbackMs);
+        }
+      });
+    }
+
+    function stopChannel(channelName) {
+      const key = String(channelName || '').trim();
+      if (!key) return;
+      const active = channelPlayers.get(key);
+      if (!active) return;
+      try {
+        active.pause();
+        active.currentTime = 0;
+      } catch {
+        // noop
+      }
+      channelPlayers.delete(key);
+    }
+
+    function playEventOnChannel(eventName, channelName, options = {}) {
+      const source = options.random ? pickRandomSource(eventName) : pickRotatingSource(eventName);
+      if (!source) return Promise.resolve();
+
+      const key = String(channelName || '').trim();
+      if (key) stopChannel(key);
+
+      const src = String(source || '').trim();
+      const fallbackMs = options.fallbackMs == null ? 500 : Number(options.fallbackMs);
+      const volume = options.volume == null ? 1 : Number(options.volume);
+      const loop = !!options.loop;
+
+      return new Promise((resolve) => {
+        const audio = new Audio(src);
+        audio.volume = Number.isFinite(volume) ? Math.max(0, Math.min(1, volume)) : 1;
+        audio.loop = loop;
+        if (key) channelPlayers.set(key, audio);
+
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          if (key && channelPlayers.get(key) === audio) {
+            channelPlayers.delete(key);
+          }
+          resolve(audio);
+        };
+
+        audio.addEventListener('ended', finish, { once: true });
+        audio.addEventListener('error', finish, { once: true });
+        audio.play().catch(finish);
+
+        if (!loop && Number.isFinite(fallbackMs) && fallbackMs > 0) {
+          setTimeout(finish, fallbackMs);
+        }
       });
     }
 
     async function playEvent(eventName, options = {}) {
-      const source = pickRotatingSource(eventName);
+      const useRandom = !!options.random;
+      const source = useRandom ? pickRandomSource(eventName) : pickRotatingSource(eventName);
       if (!source) return;
       await playSource(source, options);
     }
@@ -185,6 +258,8 @@
       configure,
       getConfig,
       playEvent,
+      playEventOnChannel,
+      stopChannel,
       playAttemptMusic,
       stopMusic,
       playMapped(name, options = {}) {

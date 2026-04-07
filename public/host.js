@@ -3,6 +3,9 @@ const phaseInfo = document.getElementById('phaseInfo');
 const turnInfo = document.getElementById('turnInfo');
 const hostWordInfo = document.getElementById('hostWordInfo');
 const parityInfo = document.getElementById('parityInfo');
+const teamCountSelect = document.getElementById('teamCountSelect');
+const team2Settings = document.getElementById('team2Settings');
+const tenTeamBWrap = document.getElementById('tenTeamBWrap');
 const wordControls = document.getElementById('wordControls');
 const wordGuessPhaseControls = document.getElementById('wordGuessPhaseControls');
 const wordGrabPhaseControls = document.getElementById('wordGrabPhaseControls');
@@ -20,6 +23,7 @@ const nextRoundBtn = document.getElementById('nextRoundBtn');
 const submitGuessBtn = document.getElementById('submitGuessBtn');
 const startGrabPhaseBtn = document.getElementById('startGrabPhaseBtn');
 const drawBallsBtn = document.getElementById('drawBallsBtn');
+const playGreenSoundBtn = document.getElementById('playGreenSoundBtn');
 const dealGrabCardBtn = document.getElementById('dealGrabCardBtn');
 const nextWordAfterGrabBtn = document.getElementById('nextWordAfterGrabBtn');
 const nextWordAfterTenBtn = document.getElementById('nextWordAfterTenBtn');
@@ -118,7 +122,16 @@ function setDisabled(element, disabled) {
   element.disabled = disabled;
 }
 
+function applyTeamCountUi(teamCount) {
+  const singleTeam = Number(teamCount) === 1;
+  if (team2Settings) team2Settings.classList.toggle('is-hidden', singleTeam);
+  if (tenTeamBWrap) tenTeamBWrap.classList.toggle('is-hidden', singleTeam);
+}
+
 function renderHostState(state) {
+  const singlePlayerMode = state.gameMode === 'single';
+  const activeTeamCount = Number(teamCountSelect?.value || 2);
+  applyTeamCountUi(activeTeamCount);
   phaseInfo.textContent = `Fase: ${state.phase}`;
   turnInfo.textContent = `Beurt: ${state.teams?.[state.activeTeam]?.name || '-'}`;
   const teamANameCurrent = state.teams?.[0]?.name || 'TEAM 1';
@@ -126,7 +139,9 @@ function renderHostState(state) {
   const teamAParity = state.teams?.[0]?.parity === 'even' ? 'even' : 'oneven';
   const teamBParity = state.teams?.[1]?.parity === 'odd' ? 'oneven' : 'even';
   if (parityInfo) {
-    parityInfo.textContent = `Ballenverdeling: ${teamANameCurrent} = ${teamAParity} · ${teamBNameCurrent} = ${teamBParity}`;
+    parityInfo.textContent = singlePlayerMode
+      ? `Modus: éénspeler · ${teamANameCurrent} speelt solo`
+      : `Ballenverdeling: ${teamANameCurrent} = ${teamAParity} · ${teamBNameCurrent} = ${teamBParity}`;
   }
   if (tenTeamABtn) tenTeamABtn.textContent = `${teamANameCurrent} aan beurt`;
   if (tenTeamBBtn) tenTeamBBtn.textContent = `${teamBNameCurrent} aan beurt`;
@@ -167,12 +182,13 @@ function renderHostState(state) {
   setDisabled(submitGuessBtn, !inWordRound || inGrabPhase || solvedWord || waitingFirstWordStart);
   setDisabled(startGrabPhaseBtn, !canStartGrabPhase);
   setDisabled(drawBallsBtn, !inGrabPhase || waitingGrabCard);
+  setDisabled(playGreenSoundBtn, !inGrabPhase);
   setDisabled(invalidSwitchBtn, !inWordRound || inGrabPhase || solvedWord || waitingFirstWordStart);
   setDisabled(revealBtn, !inWordRound || inGrabPhase || solvedWord || waitingFirstWordStart);
   setDisabled(guessInput, !inWordRound || inGrabPhase || solvedWord || waitingFirstWordStart);
   setDisabled(startTenRoundBtn, !inTenRound || tenStarted);
   setDisabled(tenTeamABtn, !inTenRound || !tenStarted);
-  setDisabled(tenTeamBBtn, !inTenRound || !tenStarted);
+  setDisabled(tenTeamBBtn, singlePlayerMode || !inTenRound || !tenStarted);
   setDisabled(tenCorrectBtn, !inTenRound || !tenStarted || !Number.isInteger(state.currentWord?.tenAwaitingTeam));
   setDisabled(tenWrongBtn, !inTenRound || !tenStarted || !Number.isInteger(state.currentWord?.tenAwaitingTeam));
   if (nextWordAfterGrabBtn) {
@@ -219,13 +235,14 @@ function bindControls() {
   document.getElementById('startGameBtn')?.addEventListener('click', async () => {
     const nameA = document.getElementById('teamAName').value.trim() || 'TEAM 1';
     const nameB = document.getElementById('teamBName').value.trim() || 'TEAM 2';
+    const singlePlayer = String(teamCountSelect?.value || '2') === '1';
     const photoAFile = document.getElementById('teamAPhoto')?.files?.[0];
     const photoBFile = document.getElementById('teamBPhoto')?.files?.[0];
     const [photoA, photoB] = await Promise.all([
       readImageFile(photoAFile),
       readImageFile(photoBFile)
     ]);
-    await action('startGame', { names: [nameA, nameB], photos: [photoA, photoB] });
+    await action('startGame', { names: [nameA, nameB], photos: [photoA, photoB], singlePlayer });
   });
 
   document.getElementById('nextRoundBtn')?.addEventListener('click', async () => {
@@ -250,6 +267,10 @@ function bindControls() {
 
   document.getElementById('drawBallsBtn')?.addEventListener('click', async () => {
     await action('drawBalls');
+  });
+
+  playGreenSoundBtn?.addEventListener('click', async () => {
+    await action('playGreenSoundboard');
   });
 
   document.getElementById('dealGrabCardBtn')?.addEventListener('click', async () => {
@@ -344,6 +365,10 @@ function bindControls() {
     await action('proceedToFinale');
   });
 
+  teamCountSelect?.addEventListener('change', () => {
+    applyTeamCountUi(Number(teamCountSelect.value || 2));
+  });
+
 }
 
 function connect() {
@@ -364,4 +389,5 @@ function connect() {
 }
 
 bindControls();
+applyTeamCountUi(Number(teamCountSelect?.value || 2));
 connect();

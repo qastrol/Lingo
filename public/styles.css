@@ -242,6 +242,11 @@ button.danger {
   gap: 28px;
 }
 
+.lobby-teams.single-team {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: min(620px, 96%);
+}
+
 .lobby-team-card {
   border: 1px solid #7ea2c3;
   border-radius: 16px;
@@ -290,6 +295,11 @@ button.danger {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 32px;
+}
+
+.standings-layout.single-team {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: min(620px, 96%);
 }
 
 .standings-team {
@@ -345,6 +355,10 @@ button.danger {
   border-radius: 12px;
   background: rgba(7, 20, 38, 0.7);
   font-size: clamp(20px, 1.8vw, 30px);
+}
+
+.score-strip.single-team {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .score-team {
@@ -453,14 +467,23 @@ button.danger {
 
 .guess-grid {
   --grid-cols: 5;
+  --guess-row-height: 64px;
+  --guess-row-gap: 8px;
   margin: 26px auto 0;
   width: min(940px, 96%);
   display: grid;
-  gap: 8px;
+  gap: var(--guess-row-gap);
+  max-height: calc((var(--guess-row-height) * 5) + (var(--guess-row-gap) * 4));
+  overflow: hidden;
+  transition: transform 280ms ease-out;
 }
 
 .guess-grid.grid-solved-anim {
   animation: grid-solved-pulse 900ms ease-out;
+}
+
+.guess-grid.is-shifting {
+  transform: translateY(calc((var(--guess-row-height) + var(--guess-row-gap)) * -1));
 }
 
 @keyframes grid-solved-pulse {
@@ -612,6 +635,11 @@ button.danger {
   flex: 0 0 auto;
 }
 
+.side-score.is-empty-slot .side-score-value,
+.side-score.is-empty-slot .side-score-label {
+  visibility: hidden;
+}
+
 .side-score.is-active-turn {
   border-color: #ffd500;
   box-shadow: none;
@@ -641,7 +669,7 @@ button.danger {
 }
 
 .guess-cell {
-  height: 64px;
+  height: var(--guess-row-height);
   border-radius: 10px;
   border: 1px solid #9cc0db;
   background: var(--table-base);

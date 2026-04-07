@@ -186,6 +186,7 @@ function createTeam(name, parity) {
 
 function createInitialState() {
   return {
+    gameMode: 'multi',
     phase: 'wachtkamer',
     scene: 'intro',
     message: 'Wacht op start',
@@ -197,6 +198,7 @@ function createInitialState() {
     grabPhase: { active: false, teamIndex: null, remaining: 0, waitingForNewCard: false, pendingTeamIndex: null },
     guessedThisTurn: [],
     allowKraken: true,
+    soundboard: { greenToken: 0 },
     pot: { bag: createBag(), lastDraws: [] },
     finale: { active: false, secondsLeft: 150, solved: 0, cardPhase: false, awaitingCardPhaseStart: false, drawsRemaining: 0, numberBag: [] },
     firstWordStarted: false,
@@ -260,8 +262,29 @@ function evaluateGuess(solution, guess) {
   return result;
 }
 
+function createInvalidGuessResult(length) {
+  const safeLength = Math.max(1, Number(length || 0));
+  return Array.from({ length: safeLength }, () => ({
+    char: '·',
+    state: 'invalid'
+  }));
+}
+
+function pushHistoryEntry(entry, maxEntries) {
+  state.history.push(entry);
+  const limit = Math.max(1, Number(maxEntries || cfg.maxGuesses));
+  if (state.history.length > limit) {
+    state.history = state.history.slice(-limit);
+  }
+}
+
 function switchTurn() {
+  if (isSinglePlayerMode()) return;
   state.activeTeam = state.activeTeam === 0 ? 1 : 0;
+}
+
+function isSinglePlayerMode() {
+  return state.gameMode === 'single';
 }
 
 function makeBonusLetter(word, opened) {
@@ -286,8 +309,31 @@ function revealCurrentWordSolution() {
   }
 }
 
-function applyInvalidDictionaryPenalty() {
+function applyInvalidDictionaryPenalty(opts = {}) {
   if (!state.currentWord) return;
+  const shouldSwitch = opts.switchTurn !== false;
+  const shouldGiveBonus = opts.giveBonus !== false;
+  if (shouldSwitch) switchTurn();
+  const hiddenCount = countHiddenLetters(state.currentWord.opened);
+  let bonusGiven = false;
+  if (shouldGiveBonus && hiddenCount > 1) {
+    const bonus = makeBonusLetter(state.currentWord.solution, state.currentWord.opened);
+    if (bonus) {
+      state.currentWord.opened[bonus.index] = bonus.letter;
+      bonusGiven = true;
+    }
+  }
+  const switchText = shouldSwitch
+    ? `Beurt wisselt naar ${state.teams[state.activeTeam].name}`
+    : `Beurt blijft bij ${state.teams[state.activeTeam].name}`;
+  state.message = bonusGiven
+    ? `Ongeldig: woord staat niet in woordenlijst (poging kwijt). ${switchText}; bonusletter gegeven.`
+    : `Ongeldig: woord staat niet in woordenlijst (poging kwijt). ${switchText}; geen bonusletter (zou het woord volledig onthullen).`;
+}
+
+function activatePostFiveBonusAttempt(baseMessage) {
+  if (isSinglePlayerMode()) return false;
+  if (!state.currentWord || state.currentWord.singleAttempt || state.currentWord.bonusAttemptUsed) return false;
   switchTurn();
   const hiddenCount = countHiddenLetters(state.currentWord.opened);
   let bonusGiven = false;
@@ -298,9 +344,21 @@ function applyInvalidDictionaryPenalty() {
       bonusGiven = true;
     }
   }
+  state.currentWord.bonusAttemptActive = true;
+  state.currentWord.bonusAttemptUsed = true;
+  const prefix = String(baseMessage || 'Vijf pogingen voorbij.').trim();
   state.message = bonusGiven
-    ? `Ongeldig: woord staat niet in woordenlijst (poging kwijt). Beurt wisselt naar ${state.teams[state.activeTeam].name}; bonusletter gegeven.`
-    : `Ongeldig: woord staat niet in woordenlijst (poging kwijt). Beurt wisselt naar ${state.teams[state.activeTeam].name}; geen bonusletter (zou het woord volledig onthullen).`;
+    ? `${prefix} Beurtwissel: ${state.teams[state.activeTeam].name} krijgt een letter cadeau en nog één kans.`
+    : `${prefix} Beurtwissel: ${state.teams[state.activeTeam].name} krijgt nog één kans (geen cadeauletter, anders wordt het woord volledig onthuld).`;
+  return true;
+}
+
+function getMaxPlayableAttemptsForCurrentWord() {
+  if (!state.currentWord) return cfg.maxGuesses;
+  if (state.currentWord.singleAttempt) return 1;
+  if (isSinglePlayerMode()) return cfg.maxGuesses;
+  if (state.currentWord.length === 8) return 6;
+  return cfg.maxGuesses + 1;
 }
 
 function clearTenRevealTimer() {
@@ -576,7 +634,14 @@ function applyFinaleGuess(rawGuess) {
   const validation = validateGuess(rawGuess);
   if (!validation.ok) {
     if (validation.code === 'not_in_dictionary') {
+      const guessTeam = state.activeTeam;
       state.currentWord.attempts += 1;
+      pushHistoryEntry({
+        guess: '',
+        invalid: true,
+        result: createInvalidGuessResult(state.currentWord.length),
+        team: guessTeam
+      }, cfg.maxGuesses);
       applyInvalidDictionaryPenalty();
 
       if (state.currentWord.attempts >= cfg.maxGuesses) {
@@ -599,8 +664,7 @@ function applyFinaleGuess(rawGuess) {
   state.guessedThisTurn.push(guess);
   state.currentWord.attempts += 1;
   const result = evaluateGuess(state.currentWord.solution, guess);
-  state.history.push({ guess: guess.toUpperCase(), result, team: state.activeTeam });
-  if (state.history.length > cfg.maxGuesses) state.history = state.history.slice(-cfg.maxGuesses);
+  pushHistoryEntry({ guess: guess.toUpperCase(), result, team: state.activeTeam }, cfg.maxGuesses);
 
   result.forEach((cell, idx) => {
     if (cell.state === 'correct') state.currentWord.opened[idx] = cell.char;
@@ -827,9 +891,13 @@ function performGrabDraw() {
   }
 
   if (ball.kind === 'red') {
-    switchTurn();
     state.grabPhase.remaining = 0;
-    finishRound('Rode bal! De beurt wisselt.');
+    if (!isSinglePlayerMode()) {
+      switchTurn();
+      finishRound('Rode bal! De beurt wisselt.');
+    } else {
+      finishRound('Rode bal! Je mag niet verder grabbelen.');
+    }
     return;
   }
 
@@ -869,7 +937,7 @@ function resetWordTurn(round) {
     const fixed = Array.from({ length: round.length }, () => false);
     state.currentWord.tenDisplay = displayUnits;
     state.currentWord.tenFixed = fixed;
-    state.currentWord.tenBlockedTeams = [false, false];
+    state.currentWord.tenBlockedTeams = isSinglePlayerMode() ? [false, true] : [false, false];
   }
 
   state.guessedThisTurn = [];
@@ -914,7 +982,9 @@ function startRoundByIndex(index) {
     }
     
     // Actually start the finale
-    const winner = state.teams[0].score >= state.teams[1].score ? 0 : 1;
+    const winner = isSinglePlayerMode()
+      ? 0
+      : (state.teams[0].score >= state.teams[1].score ? 0 : 1);
     state.phase = 'finale';
     state.scene = 'finale';
     state.activeTeam = winner;
@@ -991,10 +1061,22 @@ function applyGuess(rawGuess, opts = {}) {
 
   if (!validation.ok) {
     if (validation.code === 'not_in_dictionary') {
+      const guessTeam = state.activeTeam;
       state.currentWord.attempts += 1;
-      applyInvalidDictionaryPenalty();
+      pushHistoryEntry({
+        guess: '',
+        invalid: true,
+        result: createInvalidGuessResult(state.currentWord.length),
+        team: guessTeam
+      }, getMaxPlayableAttemptsForCurrentWord());
+      const isEightLetterWord = state.currentWord.length === 8 && !isSinglePlayerMode();
+      const reachedFiveBoundary = !isEightLetterWord
+        && state.currentWord.attempts === cfg.maxGuesses
+        && !isSinglePlayerMode()
+        && !state.currentWord.bonusAttemptUsed;
+      applyInvalidDictionaryPenalty({ switchTurn: !reachedFiveBoundary, giveBonus: !reachedFiveBoundary });
 
-      if (state.currentWord.length === 8) {
+      if (isEightLetterWord) {
         if (state.currentWord.attempts >= 6) {
           revealCurrentWordSolution();
           finishRound(`Niet geraden. Oplossing: ${state.currentWord.solution.toUpperCase()}.`);
@@ -1006,10 +1088,8 @@ function applyGuess(rawGuess, opts = {}) {
 
       if (state.currentWord.attempts < cfg.maxGuesses) return;
 
-      if (state.currentWord.attempts === cfg.maxGuesses && !state.currentWord.bonusAttemptUsed) {
-        state.currentWord.bonusAttemptActive = true;
-        state.currentWord.bonusAttemptUsed = true;
-        state.message += ' Vijf pogingen voorbij: nog één kans.';
+      if (state.currentWord.attempts === cfg.maxGuesses && !isSinglePlayerMode() && !state.currentWord.bonusAttemptUsed) {
+        activatePostFiveBonusAttempt('Ongeldig woord. Vijf pogingen voorbij.');
         return;
       }
 
@@ -1028,10 +1108,7 @@ function applyGuess(rawGuess, opts = {}) {
   state.currentWord.attempts += 1;
 
   const result = evaluateGuess(state.currentWord.solution, guess);
-  state.history.push({ guess: guess.toUpperCase(), result, team: state.activeTeam });
-  if (state.history.length > cfg.maxGuesses) {
-    state.history = state.history.slice(-cfg.maxGuesses);
-  }
+  pushHistoryEntry({ guess: guess.toUpperCase(), result, team: state.activeTeam }, getMaxPlayableAttemptsForCurrentWord());
 
   result.forEach((cell, idx) => {
     if (cell.state === 'correct') state.currentWord.opened[idx] = cell.char;
@@ -1051,7 +1128,7 @@ function applyGuess(rawGuess, opts = {}) {
   }
 
   // Voor 8-letterwoorden: beurt wisselt na elke poging
-  if (state.currentWord.length === 8) {
+  if (state.currentWord.length === 8 && !isSinglePlayerMode()) {
     const maxAttempts = 6;
     if (state.currentWord.attempts >= maxAttempts) {
       revealCurrentWordSolution();
@@ -1063,12 +1140,17 @@ function applyGuess(rawGuess, opts = {}) {
     return;
   }
 
-  const maxAttempts = state.currentWord.singleAttempt ? 1 : cfg.maxGuesses;
-  if (!state.currentWord.singleAttempt && state.currentWord.bonusAttemptActive) {
-    state.currentWord.bonusAttemptActive = false;
+  const maxAttempts = getMaxPlayableAttemptsForCurrentWord();
+  if (!isSinglePlayerMode() && !state.currentWord.singleAttempt && state.currentWord.bonusAttemptActive) {
     state.currentWord.bonusAttemptUsed = true;
-    revealCurrentWordSolution();
-    finishRound(`Laatste kans gemist. Oplossing: ${state.currentWord.solution.toUpperCase()}.`);
+    state.message = `Zesde poging gemist.`;
+    setTimeout(() => {
+      if (!state.currentWord || state.currentWord.solved || state.rounds.completed) return;
+      state.currentWord.bonusAttemptActive = false;
+      revealCurrentWordSolution();
+      finishRound(`Niet geraden. Oplossing: ${state.currentWord.solution.toUpperCase()}.`);
+      broadcastState();
+    }, 3500);
     return;
   }
 
@@ -1078,22 +1160,8 @@ function applyGuess(rawGuess, opts = {}) {
       return;
     }
 
-    if (!state.currentWord.singleAttempt && !state.currentWord.bonusAttemptUsed) {
-      switchTurn();
-      const hiddenCount = countHiddenLetters(state.currentWord.opened);
-      let bonusGiven = false;
-      if (hiddenCount > 1) {
-        const bonus = makeBonusLetter(state.currentWord.solution, state.currentWord.opened);
-        if (bonus) {
-          state.currentWord.opened[bonus.index] = bonus.letter;
-          bonusGiven = true;
-        }
-      }
-      state.currentWord.bonusAttemptActive = true;
-      state.currentWord.bonusAttemptUsed = true;
-      state.message = bonusGiven
-        ? `Vijf pogingen voorbij. Beurtwissel: ${state.teams[state.activeTeam].name} krijgt een letter cadeau en nog één kans.`
-        : `Vijf pogingen voorbij. Beurtwissel: ${state.teams[state.activeTeam].name} krijgt nog één kans (geen cadeauletter, anders wordt het woord volledig onthuld).`;
+    if (!isSinglePlayerMode() && !state.currentWord.singleAttempt && !state.currentWord.bonusAttemptUsed) {
+      activatePostFiveBonusAttempt('Vijf pogingen voorbij.');
       return;
     }
 
@@ -1120,6 +1188,7 @@ function applyAction(action, payload = {}) {
     case 'startGame': {
       const names = payload.names || ['TEAM 1', 'TEAM 2'];
       const photos = Array.isArray(payload.photos) ? payload.photos : [];
+      state.gameMode = payload.singlePlayer ? 'single' : 'multi';
       state.teams[0].name = names[0] || state.teams[0].name;
       state.teams[1].name = names[1] || state.teams[1].name;
       state.teams[0].photoUrl = String(photos[0] || '').trim();
@@ -1127,7 +1196,7 @@ function applyAction(action, payload = {}) {
       state.teams.forEach((team) => {
         team.initialCardSignature = team.card?.numbers?.join(',') || team.initialCardSignature;
       });
-      state.coinTossWinner = Math.random() < 0.5 ? 0 : 1;
+      state.coinTossWinner = isSinglePlayerMode() ? 0 : (Math.random() < 0.5 ? 0 : 1);
       state.activeTeam = state.coinTossWinner;
       state.rounds.index = -1;
       state.rounds.current = null;
@@ -1137,7 +1206,9 @@ function applyAction(action, payload = {}) {
       state.scene = 'woord';
       state.phase = 'hoofdspel';
       goToNextRound();
-      state.message = `${state.teams[state.activeTeam].name} begint (muntworp). Klaar in de lobby — klik op Start eerste woord.`;
+      state.message = isSinglePlayerMode()
+        ? `${state.teams[0].name} begint. Klaar in de lobby — klik op Start eerste woord.`
+        : `${state.teams[state.activeTeam].name} begint (muntworp). Klaar in de lobby — klik op Start eerste woord.`;
       break;
     }
     case 'startFirstWord':
@@ -1167,11 +1238,50 @@ function applyAction(action, payload = {}) {
       break;
     case 'invalidAndSwitch':
       if (state.currentWord && !state.rounds.completed) {
+        if (state.currentWord.roundType === 'ten') {
+          state.message = 'Bij tienletterwoord gebruik je Team beurt + Goed/Fout.';
+          break;
+        }
+        if (isWaitingForFirstWordStart()) {
+          state.message = 'Start eerst het eerste woord vanuit de lobbyscène.';
+          break;
+        }
+
         state.liveGuessPreview = '';
-        switchTurn();
-        const bonus = makeBonusLetter(state.currentWord.solution, state.currentWord.opened);
-        if (bonus) state.currentWord.opened[bonus.index] = bonus.letter;
-        state.message = 'Ongeldige poging/te laat: andere team speelt met bonusletter.';
+        state.currentWord.attempts += 1;
+        pushHistoryEntry({
+          guess: '',
+          invalid: true,
+          result: createInvalidGuessResult(state.currentWord.length),
+          team: state.activeTeam
+        }, getMaxPlayableAttemptsForCurrentWord());
+
+        const isEightLetterWord = state.currentWord.length === 8 && !isSinglePlayerMode();
+        const reachedFiveBoundary = !isEightLetterWord
+          && state.currentWord.attempts === cfg.maxGuesses
+          && !isSinglePlayerMode()
+          && !state.currentWord.bonusAttemptUsed;
+        applyInvalidDictionaryPenalty({ switchTurn: !reachedFiveBoundary, giveBonus: !reachedFiveBoundary });
+
+        if (isEightLetterWord) {
+          if (state.currentWord.attempts >= 6) {
+            revealCurrentWordSolution();
+            finishRound(`Niet geraden. Oplossing: ${state.currentWord.solution.toUpperCase()}.`);
+            break;
+          }
+          state.guessedThisTurn = [];
+          break;
+        }
+
+        if (state.currentWord.attempts < cfg.maxGuesses) break;
+
+        if (state.currentWord.attempts === cfg.maxGuesses && !isSinglePlayerMode() && !state.currentWord.bonusAttemptUsed) {
+          activatePostFiveBonusAttempt('Ongeldige poging/te laat. Vijf pogingen voorbij.');
+          break;
+        }
+
+        revealCurrentWordSolution();
+        finishRound(`Niet geraden. Oplossing: ${state.currentWord.solution.toUpperCase()}.`);
       }
       break;
     case 'nextRound':
@@ -1191,7 +1301,7 @@ function applyAction(action, payload = {}) {
           state.message = 'Start eerst het tienletterwoord.';
           break;
         }
-        const teamIndex = payload.teamIndex === 1 ? 1 : 0;
+        const teamIndex = isSinglePlayerMode() ? 0 : (payload.teamIndex === 1 ? 1 : 0);
         if (state.currentWord.tenBlockedTeams?.[teamIndex]) {
           state.message = `${state.teams[teamIndex].name} mag niet meer antwoorden na een fout antwoord.`;
           break;
@@ -1219,6 +1329,11 @@ function applyAction(action, payload = {}) {
           state.teams[answeringTeam].score += points;
           finishRound(`${state.teams[answeringTeam].name} raadt het tienletterwoord en verdient ${points} punten.`, 'Volgend woord');
         } else {
+          if (isSinglePlayerMode()) {
+            state.currentWord.tenAwaitingTeam = null;
+            state.message = `${state.teams[0].name} antwoordt fout. Husselen gaat verder.`;
+            break;
+          }
           if (Array.isArray(state.currentWord.tenBlockedTeams)) {
             state.currentWord.tenBlockedTeams[answeringTeam] = true;
           }
@@ -1275,6 +1390,9 @@ function applyAction(action, payload = {}) {
       } else {
         state.message = 'Niet beschikbaar.';
       }
+      break;
+    case 'playGreenSoundboard':
+      state.soundboard.greenToken = Number(state.soundboard?.greenToken || 0) + 1;
       break;
     case 'setTurn':
       state.message = 'Handmatig beurt wisselen is uitgeschakeld. Beurten gaan automatisch over.';

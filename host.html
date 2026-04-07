@@ -12,6 +12,14 @@
       <div class="grid host-grid">
         <div class="panel">
           <h2>Instellingen</h2>
+
+                    <div class="row" style="margin-top: 8px;">
+            <label for="teamCountSelect" style="margin: 0;">Aantal teams</label>
+            <select id="teamCountSelect">
+              <option value="1">1 team</option>
+              <option value="2" selected>2 teams</option>
+            </select>
+          </div>
           <label>TEAM 1</label>
           <div class="row">
             <input id="teamAName" type="text" value="TEAM 1" placeholder="Teamnaam" />
@@ -20,12 +28,16 @@
             <input id="teamAPhoto" type="file" accept="image/*" />
           </div>
 
-          <label>TEAM 2</label>
-          <div class="row">
-            <input id="teamBName" type="text" value="TEAM 2" placeholder="Teamnaam" />
-          </div>
-          <div class="row">
-            <input id="teamBPhoto" type="file" accept="image/*" />
+
+
+          <div id="team2Settings">
+            <label>TEAM 2</label>
+            <div class="row">
+              <input id="teamBName" type="text" value="TEAM 2" placeholder="Teamnaam" />
+            </div>
+            <div class="row">
+              <input id="teamBPhoto" type="file" accept="image/*" />
+            </div>
           </div>
 
           <div class="controls">
@@ -66,6 +78,7 @@
               <div class="button-row">
                 <button id="startGrabPhaseBtn" class="secondary">Start grabbelfase</button>
                 <button id="drawBallsBtn" class="secondary">Graai bal</button>
+                <button id="playGreenSoundBtn" class="secondary">Speel groen-geluid</button>
                 <button id="dealGrabCardBtn" class="secondary is-hidden">Deel nieuwe Lingokaart</button>
                 <button id="nextWordAfterGrabBtn" class="secondary is-hidden">Volgend woord</button>
               </div>
@@ -80,7 +93,7 @@
             </div>
             <div class="button-row">
               <button id="tenTeamABtn" class="secondary">Team 1 aan beurt</button>
-              <button id="tenTeamBBtn" class="secondary">Team 2 aan beurt</button>
+              <span id="tenTeamBWrap"><button id="tenTeamBBtn" class="secondary">Team 2 aan beurt</button></span>
             </div>
             <div class="button-row">
               <button id="tenCorrectBtn" class="secondary">Goed</button>

@@ -21,14 +21,14 @@
       <div id="slide-lobby" class="slide">
         <h1 class="slide-title"><img src="./assets/LingoLogo.png" alt="Lingo" class="app-logo app-logo-display" /></h1>
         <p class="slide-subtitle">Klaar voor het eerste woord</p>
-        <div class="lobby-teams">
+        <div id="lobbyTeams" class="lobby-teams">
           <div class="lobby-team-card">
             <img id="teamAPhotoLobby" class="lobby-team-photo" alt="Team 1" />
             <div id="teamANameLobby" class="lobby-team-name">TEAM 1</div>
           </div>
-          <div class="lobby-team-card">
-            <img id="teamBPhotoLobby" class="lobby-team-photo" alt="Team 2" />
-            <div id="teamBNameLobby" class="lobby-team-name">TEAM 2</div>
+          <div id="lobbyTeamBCard" class="lobby-team-card">
+            <img id="teamBPhotoLobby" class="lobby-team-photo" alt="Team" />
+            <div id="teamBNameLobby" class="lobby-team-name"></div>
           </div>
         </div>
       </div>
@@ -55,7 +55,7 @@
 
           <div id="scoreTeamB" class="side-score right">
             <div class="side-score-value"><span id="teamBScore">0</span></div>
-            <div class="side-score-label"><span id="teamBNameWord">TEAM 2</span></div>
+            <div class="side-score-label"><span id="teamBNameWord"></span></div>
           </div>
         </div>
       </div>
@@ -65,9 +65,9 @@
           <div>&nbsp;</div>
           <div>&nbsp;</div>
         </div>
-        <div class="score-strip">
+        <div id="scoreStripTen" class="score-strip">
           <div id="scoreTeamATen" class="score-team"><img id="teamAPhotoTen" class="team-photo-inline is-hidden" alt="Team A" /><strong id="teamANameTen">Team A</strong> <span id="teamAScoreTen">0</span></div>
-          <div id="scoreTeamBTen" class="score-team"><img id="teamBPhotoTen" class="team-photo-inline is-hidden" alt="Team B" /><strong id="teamBNameTen">Team B</strong> <span id="teamBScoreTen">0</span></div>
+          <div id="scoreTeamBTen" class="score-team"><img id="teamBPhotoTen" class="team-photo-inline is-hidden" alt="Team" /><strong id="teamBNameTen"></strong> <span id="teamBScoreTen">0</span></div>
         </div>
         <p class="slide-focus" id="turnTextTen">Beurt: -</p>
         <p class="slide-message" id="messageTextTen">Wachten op host...</p>
@@ -81,15 +81,15 @@
         </div>
         <h1 class="slide-title"><img src="./assets/LingoLogo.png" alt="Lingo" class="app-logo app-logo-display" /></h1>
         <p class="slide-subtitle">Tussenstand</p>
-        <div class="standings-layout">
+        <div id="standingsLayout" class="standings-layout">
           <div class="standings-team">
             <img id="teamAPhotoStandings" class="standings-team-photo" alt="Team 1" />
             <div id="teamANameStandings" class="standings-team-name">TEAM 1</div>
             <div id="teamAScoreStandings" class="standings-team-score">0</div>
           </div>
-          <div class="standings-team">
-            <img id="teamBPhotoStandings" class="standings-team-photo" alt="Team 2" />
-            <div id="teamBNameStandings" class="standings-team-name">TEAM 2</div>
+          <div id="standingsTeamB" class="standings-team">
+            <img id="teamBPhotoStandings" class="standings-team-photo" alt="Team" />
+            <div id="teamBNameStandings" class="standings-team-name"></div>
             <div id="teamBScoreStandings" class="standings-team-score">0</div>
           </div>
         </div>
@@ -122,7 +122,7 @@
 
           <div id="scoreTeamBGrab" class="side-score right">
             <div class="side-score-value"><span id="teamBScoreGrab">0</span></div>
-            <div class="side-score-label"><img id="teamBPhotoGrab" class="team-photo-inline is-hidden" alt="Team 2" /><span id="teamBNameGrab">TEAM 2</span></div>
+            <div class="side-score-label"><img id="teamBPhotoGrab" class="team-photo-inline is-hidden" alt="Team" /><span id="teamBNameGrab"></span></div>
           </div>
         </div>
       </div>
@@ -154,7 +154,7 @@
 
           <div id="scoreTeamBFinaleWord" class="side-score right">
             <div class="side-score-value"><span id="teamBScoreFinaleWord">0</span></div>
-            <div class="side-score-label"><span id="teamBNameFinaleWord">TEAM 2</span></div>
+            <div class="side-score-label"><span id="teamBNameFinaleWord"></span></div>
           </div>
         </div>
       </div>
@@ -189,7 +189,7 @@
 
           <div id="scoreTeamBFinaleGrab" class="side-score right">
             <div class="side-score-value"><span id="teamBScoreFinaleGrab">0</span></div>
-            <div class="side-score-label"><span id="teamBNameFinaleGrab">TEAM 2</span></div>
+            <div class="side-score-label"><span id="teamBNameFinaleGrab"></span></div>
           </div>
         </div>
       </div>
@@ -199,7 +199,7 @@
       window.configureLingoAudio?.({
         wordCorrect: ['./sounds/gewonnen.mp3'],
         wordMissed: ['./sounds/verloren.mp3'],
-        tenLetterReveal: ['./sounds/goed.mp3']
+        tenLetterReveal: ['./sounds/tienletterwoord.mp3']
       });
     </script>
     <script src="./public/display.js"></script>
